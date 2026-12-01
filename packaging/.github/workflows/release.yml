@@ -1,0 +1,92 @@
+name: Build Cross-Platform NAS Installers
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install -r requirements.txt pyinstaller
+          pyinstaller --noconfirm --onedir --name DolphinNAS --add-data "static;static" --hidden-import file_routes --hidden-import firewall_setup --hidden-import service_setup server.py
+          choco install innosetup -y
+          "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows-installer.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/DolphinNAS-*-Windows-Setup.exe
+
+  build-debian:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install -r requirements.txt pyinstaller
+          pyinstaller --noconfirm --onedir --name DolphinNAS --add-data "static:static" --hidden-import file_routes --hidden-import firewall_setup --hidden-import service_setup server.py
+          chmod +x packaging/build-deb.sh
+          ./packaging/build-deb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-package
+          path: dist/*.deb
+
+  build-arch:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pacman -Syu --noconfirm python python-pip binutils fakeroot sudo
+          useradd -m builder
+          chown -R builder:builder .
+          su builder -c "python -m venv venv && ./venv/bin/pip install -r requirements.txt pyinstaller"
+          su builder -c "./venv/bin/pyinstaller --noconfirm --onedir --name DolphinNAS --add-data 'static:static' --hidden-import file_routes --hidden-import firewall_setup --hidden-import service_setup server.py"
+          su builder -c "cd packaging && makepkg -f && mv *.pkg.tar.zst ../dist/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch-package
+          path: dist/*.pkg.tar.zst
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install -r requirements.txt pyinstaller
+          pyinstaller --noconfirm --windowed --name DolphinNAS --add-data "static:static" --hidden-import file_routes --hidden-import firewall_setup --hidden-import service_setup server.py
+          chmod +x packaging/build-macos.sh
+          ./packaging/build-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: dist/*.dmg
+
+  publish-release:
+    needs: [build-windows, build-debian, build-arch, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/**/*

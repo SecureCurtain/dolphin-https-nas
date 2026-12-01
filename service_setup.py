@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Cross-platform background startup service installer (Linux, Windows, macOS)."""
+
+import platform
+import subprocess
+import sys
+from pathlib import Path
+
+
+def install_linux_service(app_dir: Path, python_exe: Path, port: int) -> None:
+    service_dir = Path.home() / ".config" / "systemd" / "user"
+    service_dir.mkdir(parents=True, exist_ok=True)
+    service_file = service_dir / "dolphin-nas.service"
+
+    unit = (
+        "[Unit]\n"
+        "Description=Dolphin HTTPS Self-Hosted NAS\n"
+        "After=network-online.target\n"
+        "Wants=network-online.target\n\n"
+        "[Service]\n"
+        "Type=simple\n"
+        f"WorkingDirectory={app_dir}\n"
+        f"ExecStart={python_exe} {app_dir / 'server.py'} --port {port}\n"
+        "Restart=on-failure\n"
+        "RestartSec=5\n\n"
+        "[Install]\n"
+        "WantedBy=default.target\n"
+    )
+    service_file.write_text(unit, encoding="utf-8")
+
+    subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+    subprocess.run(["systemctl", "--user", "enable", "--now", "dolphin-nas.service"], check=True)
+    print(f"[Linux/systemd] Installed and started user service: {service_file}")
+    print("Tip: Run 'sudo loginctl enable-linger $USER' so it starts at boot before login.")
+
+
+def install_windows_service(app_dir: Path, python_exe: Path, port: int) -> None:
+    pythonw = python_exe.with_name("pythonw.exe")
+    runner = pythonw if pythonw.exists() else python_exe
+    task_name = "DolphinHTTPSNAS"
+    cmd_str = f'"{runner}" "{app_dir / "server.py"}" --port {port}'
+
+    subprocess.run(
+        [
+            "schtasks", "/Create",
+            "/TN", task_name,
+            "/TR", cmd_str,
+            "/SC", "ONLOGON",
+            "/RL", "LIMITED",
+            "/F",
+        ],
+        check=True,
+    )
+    print(f"[Windows/TaskScheduler] Registered startup task '{task_name}' (runs silently on logon).")
+
+
+def install_macos_service(app_dir: Path, python_exe: Path, port: int) -> None:
+    agents_dir = Path.home() / "Library" / "LaunchAgents"
+    agents_dir.mkdir(parents=True, exist_ok=True)
+    plist_file = agents_dir / "com.dolphinnas.server.plist"
+
+    plist = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dolphinnas.server</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{python_exe}</string>
+        <string>{app_dir / 'server.py'}</string>
+        <string>--port</string>
+        <string>{port}</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>{app_dir}</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+</dict>
+</plist>
+"""
+    plist_file.write_text(plist, encoding="utf-8")
+    subprocess.run(["launchctl", "unload", str(plist_file)], capture_output=True)
+    subprocess.run(["launchctl", "load", str(plist_file)], check=True)
+    print(f"[macOS/launchd] Installed and started LaunchAgent: {plist_file}")
+
+
+def install_os_service(port: int = 8443) -> None:
+    is_frozen = getattr(sys, "frozen", False)
+    app_dir = Path(sys.executable).resolve().parent if is_frozen else Path(__file__).resolve().parent
+    runner = Path(sys.executable).resolve()
+    system = platform.system().lower()
+
+    if system == "linux":
+        exec_cmd = f"{runner} --port {port}" if is_frozen else f"{runner} {app_dir / 'server.py'} --port {port}"
+        service_dir = Path.home() / ".config" / "systemd" / "user"
+        service_dir.mkdir(parents=True, exist_ok=True)
+        service_file = service_dir / "dolphin-nas.service"
+        unit = (
+            "[Unit]\nDescription=Dolphin HTTPS Self-Hosted NAS\nAfter=network-online.target\n\n"
+            f"[Service]\nType=simple\nWorkingDirectory={app_dir}\nExecStart={exec_cmd}\nRestart=on-failure\nRestartSec=5\n\n"
+            "[Install]\nWantedBy=default.target\n"
+        )
+        service_file.write_text(unit, encoding="utf-8")
+        subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+        subprocess.run(["systemctl", "--user", "enable", "--now", "dolphin-nas.service"], check=True)
+        print(f"[Linux/systemd] Installed and started: {service_file}")
+
+    elif system == "windows":
+        win_runner = runner.with_name("pythonw.exe") if (not is_frozen and runner.with_name("pythonw.exe").exists()) else runner
+        cmd_str = f'"{win_runner}" --port {port}' if is_frozen else f'"{win_runner}" "{app_dir / "server.py"}" --port {port}'
+        subprocess.run(
+            ["schtasks", "/Create", "/TN", "DolphinHTTPSNAS", "/TR", cmd_str, "/SC", "ONLOGON", "/RL", "LIMITED", "/F"],
+            check=True,
+        )
+        print("[Windows/TaskScheduler] Registered startup task 'DolphinHTTPSNAS'.")
+
+    elif system == "darwin":
+        prog_args = [str(runner), "--port", str(port)] if is_frozen else [str(runner), str(app_dir / "server.py"), "--port", str(port)]
+        args_xml = "\n        ".join(f"<string>{a}</string>" for a in prog_args)
+        agents_dir = Path.home() / "Library" / "LaunchAgents"
+        agents_dir.mkdir(parents=True, exist_ok=True)
+        plist_file = agents_dir / "com.dolphinnas.server.plist"
+        plist = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">\n'
+            '<plist version="1.0"><dict>\n'
+            '    <key>Label</key><string>com.dolphinnas.server</string>\n'
+            f'    <key>ProgramArguments</key><array>\n        {args_xml}\n    </array>\n'
+            f'    <key>WorkingDirectory</key><string>{app_dir}</string>\n'
+            '    <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>\n'
+            '</dict></plist>\n'
+        )
+        plist_file.write_text(plist, encoding="utf-8")
+        subprocess.run(["launchctl", "unload", str(plist_file)], capture_output=True)
+        subprocess.run(["launchctl", "load", str(plist_file)], check=True)
+        print(f"[macOS/launchd] Installed and started: {plist_file}")
+

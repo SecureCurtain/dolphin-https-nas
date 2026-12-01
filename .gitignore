@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+certs/
+data/
+dist/
+build/
+*.spec
+venv/
+.clinerules/
+.continuerules
