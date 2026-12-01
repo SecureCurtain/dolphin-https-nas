@@ -1,10 +1,10 @@
 [Setup]
 AppName=Dolphin HTTPS NAS
-AppVersion=1.1.0
+AppVersion=1.2.0
 DefaultDirName={autopf}\DolphinNAS
 DefaultGroupName=Dolphin HTTPS NAS
 OutputDir=..\dist
-OutputBaseFilename=DolphinNAS-1.1.0-Windows-Setup
+OutputBaseFilename=DolphinNAS-1.2.0-Windows-Setup
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=admin

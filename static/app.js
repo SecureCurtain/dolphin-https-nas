@@ -322,13 +322,17 @@ $("context-menu").addEventListener("click", async (e) => {
       }),
     });
     navigateTo(currentShare, currentPath, false);
-  } else if (action === "delete") {
-    if (!confirm(`Permanently delete "${selectedItem.name}"?`)) return;
-    const q = new URLSearchParams({ share: currentShare, path: rel });
-    await apiFetch(`/api/files/delete?${q.toString()}`, { method: "DELETE" });
+   } else if (action === "delete") {
+    if (!confirm(`Move "${selectedItem.name}" to Trash?`)) return;
+    await apiFetch("/api/files/trash/move", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ share: currentShare, path: rel }),
+    });
     navigateTo(currentShare, currentPath, false);
   }
 });
+
 
 $("btn-back").addEventListener("click", () => {
   if (historyIndex > 0) {
@@ -548,6 +552,164 @@ $("editor-textarea").addEventListener("keydown", (e) => {
     e.preventDefault();
     saveTextEditor();
   }
+});
+
+/* Dolphin Split-Pane (F3) */
+let splitOpen = false;
+let splitShare = "";
+let splitPath = "";
+
+function toggleSplitPane() {
+  splitOpen = !splitOpen;
+  $("split-pane").classList.toggle("hidden", !splitOpen);
+  $("btn-split").classList.toggle("active", splitOpen);
+  if (splitOpen) {
+    const sel = $("split-share-select");
+    sel.innerHTML = "";
+    shares.forEach((s) => {
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      opt.textContent = s.name;
+      sel.appendChild(opt);
+    });
+    splitShare = splitShare && shares.find((s) => s.id === splitShare) ? splitShare : currentShare;
+    sel.value = splitShare;
+    loadSplitDir(splitShare, splitPath);
+  }
+}
+
+async function loadSplitDir(shareId, path) {
+  try {
+    const q = new URLSearchParams({ share: shareId, path });
+    const data = await apiFetch(`/api/files/list?${q.toString()}`);
+    splitShare = shareId;
+    splitPath = path;
+    $("split-path-label").textContent = `/${path}`;
+    $("split-up-btn").disabled = !splitPath;
+
+    const box = $("split-file-container");
+    box.innerHTML = "";
+    (data.items || []).forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "file-item";
+      const icon = document.createElement("div");
+      icon.className = "file-icon";
+      icon.textContent = item.is_dir ? "📁" : "📄";
+      const name = document.createElement("div");
+      name.className = "file-name";
+      name.textContent = item.name;
+      const size = document.createElement("div");
+      size.className = "file-meta";
+      size.textContent = item.is_dir ? "Folder" : formatBytes(item.size);
+      row.append(icon, name, size);
+
+      if (item.is_dir) {
+        row.addEventListener("dblclick", () => loadSplitDir(splitShare, joinPath(splitPath, item.name)));
+      }
+      box.appendChild(row);
+    });
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+$("btn-split").addEventListener("click", toggleSplitPane);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F3") {
+    e.preventDefault();
+    toggleSplitPane();
+  }
+});
+
+$("split-share-select").addEventListener("change", (e) => loadSplitDir(e.target.value, ""));
+$("split-up-btn").addEventListener("click", () => {
+  if (!splitPath) return;
+  const parts = splitPath.split("/").filter(Boolean);
+  parts.pop();
+  loadSplitDir(splitShare, parts.join("/"));
+});
+
+async function transferToSplit(endpoint) {
+  if (!selectedItem) {
+    alert("Select a file or folder in the left pane first.");
+    return;
+  }
+  const srcRel = joinPath(currentPath, selectedItem.name);
+  const destRel = joinPath(splitPath, selectedItem.name);
+  try {
+    await apiFetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        share: currentShare,
+        src_path: srcRel,
+        dest_share: splitShare,
+        dest_path: destRel,
+      }),
+    });
+    navigateTo(currentShare, currentPath, false);
+    loadSplitDir(splitShare, splitPath);
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+$("copy-to-split-btn").addEventListener("click", () => transferToSplit("/api/files/copy"));
+$("move-to-split-btn").addEventListener("click", () => transferToSplit("/api/files/move"));
+
+/* Safe Trash Bin */
+async function openTrashModal() {
+  const shareObj = shares.find((s) => s.id === currentShare);
+  $("trash-title").textContent = `Trash Bin (${shareObj ? shareObj.name : currentShare})`;
+  $("trash-modal").classList.remove("hidden");
+  await renderTrashList();
+}
+
+async function renderTrashList() {
+  const list = $("trash-list");
+  list.innerHTML = "<p class='muted'>Loading...</p>";
+  try {
+    const q = new URLSearchParams({ share: currentShare });
+    const data = await apiFetch(`/api/files/trash?${q.toString()}`);
+    const items = data.items || [];
+    list.innerHTML = "";
+    if (items.length === 0) {
+      list.innerHTML = "<p class='muted'>Trash is empty.</p>";
+      return;
+    }
+    items.forEach((it) => {
+      const row = document.createElement("div");
+      row.className = "share-row";
+      const info = document.createElement("span");
+      info.textContent = `${it.is_dir ? "📁" : "📄"} ${it.name} (from /${it.original_path})`;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-primary";
+      btn.textContent = "Restore";
+      btn.addEventListener("click", async () => {
+        await apiFetch("/api/files/trash/restore", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ share: currentShare, trash_id: it.trash_id }),
+        });
+        await renderTrashList();
+        navigateTo(currentShare, currentPath, false);
+      });
+      row.append(info, btn);
+      list.appendChild(row);
+    });
+  } catch (err) {
+    list.innerHTML = `<p class='error-text'>${err.message}</p>`;
+  }
+}
+
+$("btn-open-trash").addEventListener("click", openTrashModal);
+$("close-trash-btn").addEventListener("click", () => $("trash-modal").classList.add("hidden"));
+$("empty-trash-btn").addEventListener("click", async () => {
+  if (!confirm("Permanently empty Trash for this drive? This cannot be undone.")) return;
+  const q = new URLSearchParams({ share: currentShare });
+  await apiFetch(`/api/files/trash/empty?${q.toString()}`, { method: "DELETE" });
+  await renderTrashList();
 });
 
 initAuth();

@@ -46,7 +46,7 @@ def list_files(share: str = Query(...), path: str = Query("")) -> dict[str, Any]
     items = []
     try:
         for entry in target_dir.iterdir():
-            if entry.name.lower() in BLOCKED_NAMES:
+            if entry.name.lower() in BLOCKED_NAMES or entry.name == ".dolphin_trash":
                 continue
             try:
                 st = entry.stat()
@@ -70,6 +70,7 @@ def list_files(share: str = Query(...), path: str = Query("")) -> dict[str, Any]
         "disk_used": usage.used,
         "disk_free": usage.free,
     }
+
 
 
 @router.post("/mkdir")
@@ -229,12 +230,12 @@ def stream_media(
 
 @router.get("/content")
 def read_text_file(share: str = Query(...), path: str = Query(...)):
-    """Read UTF-8 text/code file up to 2 MB for the in-browser editor."""
+    """Read UTF-8 text/code file up to 16 MB for the in-browser editor."""
     target = resolve_share_target(share, path)
     if not target.is_file():
         raise HTTPException(status_code=404, detail="File not found")
-    if target.stat().st_size > 2 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="File exceeds 2 MB editor limit")
+    if target.stat().st_size > 16 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File exceeds 16 MB editor limit")
     try:
         text = target.read_text(encoding="utf-8")
     except UnicodeDecodeError:
@@ -248,3 +249,93 @@ def write_text_file(payload: SaveTextRequest):
     target = resolve_share_target(payload.share, payload.path)
     target.write_text(payload.content, encoding="utf-8")
     return {"status": "saved"}
+
+import time as time_mod
+
+
+class TrashRestoreAction(BaseModel):
+    share: str
+    trash_id: str
+
+
+@router.post("/trash/move")
+def move_to_trash(payload: PathAction):
+    """Move a file or folder into the share's .dolphin_trash directory."""
+    src = resolve_share_target(payload.share, payload.path)
+    share_root = resolve_share_target(payload.share, "")
+    if src == share_root or not src.exists():
+        raise HTTPException(status_code=400, detail="Cannot trash share root or missing item")
+
+    trash_dir = share_root / ".dolphin_trash"
+    trash_dir.mkdir(exist_ok=True)
+
+    stamp = int(time_mod.time() * 1000)
+    trash_id = f"{stamp}__{src.name}"
+    dest = trash_dir / trash_id
+    shutil.move(str(src), str(dest))
+
+    # Record original relative path so it can be restored to its exact folder
+    meta_file = trash_dir / f"{trash_id}.meta"
+    meta_file.write_text(payload.path.lstrip("/\\"), encoding="utf-8")
+    return {"status": "trashed"}
+
+
+@router.get("/trash")
+def list_trash(share: str = Query(...)):
+    """List items inside the share's .dolphin_trash folder."""
+    share_root = resolve_share_target(share, "")
+    trash_dir = share_root / ".dolphin_trash"
+    if not trash_dir.exists():
+        return {"items": []}
+
+    items = []
+    for entry in trash_dir.iterdir():
+        if entry.name.endswith(".meta"):
+            continue
+        meta_file = trash_dir / f"{entry.name}.meta"
+        orig_path = meta_file.read_text(encoding="utf-8") if meta_file.exists() else entry.name
+        st = entry.stat()
+        items.append({
+            "trash_id": entry.name,
+            "name": entry.name.split("__", 1)[-1],
+            "original_path": orig_path,
+            "is_dir": entry.is_dir(),
+            "size": 0 if entry.is_dir() else st.st_size,
+            "deleted_at": st.st_mtime,
+        })
+    items.sort(key=lambda x: x["deleted_at"], reverse=True)
+    return {"items": items}
+
+
+@router.post("/trash/restore")
+def restore_from_trash(payload: TrashRestoreAction):
+    """Restore a trashed item back to its original folder inside the share."""
+    share_root = resolve_share_target(payload.share, "")
+    trash_dir = share_root / ".dolphin_trash"
+    safe_id = Path(payload.trash_id).name
+    trashed_item = trash_dir / safe_id
+    meta_file = trash_dir / f"{safe_id}.meta"
+
+    if not trashed_item.exists():
+        raise HTTPException(status_code=404, detail="Trashed item not found")
+
+    orig_rel = meta_file.read_text(encoding="utf-8") if meta_file.exists() else safe_id.split("__", 1)[-1]
+    dest = resolve_share_target(payload.share, orig_rel)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists():
+        dest = dest.with_name(f"restored_{dest.name}")
+
+    shutil.move(str(trashed_item), str(dest))
+    if meta_file.exists():
+        meta_file.unlink()
+    return {"status": "restored"}
+
+
+@router.delete("/trash/empty")
+def empty_trash(share: str = Query(...)):
+    """Permanently delete everything inside the share's .dolphin_trash folder."""
+    share_root = resolve_share_target(share, "")
+    trash_dir = share_root / ".dolphin_trash"
+    if trash_dir.exists():
+        shutil.rmtree(trash_dir)
+    return {"status": "emptied"}

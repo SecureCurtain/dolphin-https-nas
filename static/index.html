@@ -80,6 +80,20 @@
   </div>
 
   <!-- Dolphin Main App Shell -->
+    <!-- Trash Bin Modal -->
+  <div id="trash-modal" class="modal-backdrop hidden">
+    <div class="modal-box modal-wide">
+      <div class="modal-header">
+        <h2 id="trash-title">Trash Bin</h2>
+        <div class="toolbar-group">
+          <button type="button" id="empty-trash-btn" class="btn-danger">Empty Trash</button>
+          <button type="button" id="close-trash-btn" class="btn-secondary">Close</button>
+        </div>
+      </div>
+      <div id="trash-list"></div>
+    </div>
+  </div>
+
   <div id="app-shell" class="hidden">
     <header class="toolbar">
       <div class="toolbar-group">
@@ -98,15 +112,20 @@
         <button id="btn-upload" class="btn-primary">+ Upload</button>
         <input type="file" id="file-input" multiple class="hidden">
         <button id="btn-mkdir">New Folder</button>
+        <button id="btn-split" title="Toggle Split View (F3)">Split (F3)</button>
         <button id="btn-storage">Storage</button>
         <button id="btn-logout">Logout</button>
       </div>
     </header>
 
-    <div class="workspace">
+        <div class="workspace">
       <aside class="places-sidebar">
         <div class="sidebar-title">Places &amp; Drives</div>
         <ul id="places-list"></ul>
+        <div class="sidebar-title">Trash</div>
+        <ul id="trash-nav">
+          <li id="btn-open-trash">🗑️ Trash Bin</li>
+        </ul>
         <div class="disk-box">
           <div class="disk-label" id="disk-label">Storage: --</div>
           <div class="disk-track"><div id="disk-fill" class="disk-fill"></div></div>
@@ -117,6 +136,17 @@
         <div id="upload-banner" class="upload-banner hidden">Uploading...</div>
         <div id="file-container" class="icons-grid"></div>
       </main>
+      
+   <section id="split-pane" class="file-pane split-pane hidden">
+     <div class="split-header">
+       <select id="split-share-select"></select>
+       <span id="split-path-label" class="muted">/</span>
+       <button type="button" id="split-up-btn" title="Up">&#9650;</button>
+       <button type="button" id="copy-to-split-btn" class="btn-primary" title="Copy selected item here">Copy &rarr;</button>
+       <button type="button" id="move-to-split-btn" class="btn-secondary" title="Move selected item here">Move &rarr;</button>
+     </div>
+     <div id="split-file-container" class="details-list"></div>
+   </section>
 
       <aside class="info-panel" id="info-panel">
         <div class="sidebar-title">Information</div>
