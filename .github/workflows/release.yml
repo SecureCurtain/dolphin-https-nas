@@ -21,7 +21,7 @@ jobs:
           pip install -r requirements.txt pyinstaller
           pyinstaller --noconfirm --onedir --name DolphinNAS --add-data "static;static" --hidden-import file_routes --hidden-import firewall_setup --hidden-import service_setup server.py
           choco install innosetup -y
-          "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows-installer.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows-installer.iss
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          pacman -Syu --noconfirm python python-pip binutils fakeroot sudo
+          pacman -Syu --noconfirm python python-pip binutils fakeroot sudo debugedit
           useradd -m builder
           chown -R builder:builder .
           su builder -c "python -m venv venv && ./venv/bin/pip install -r requirements.txt pyinstaller"
