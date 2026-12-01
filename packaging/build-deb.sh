@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -e
-PKG_DIR="build/dolphin-nas_1.0.0_amd64"
+PKG_DIR="build/dolphin-nas_1.1.0_amd64"
 mkdir -p "$PKG_DIR/DEBIAN" "$PKG_DIR/opt/dolphin-nas" "$PKG_DIR/usr/bin" dist
 cp -r dist/DolphinNAS/* "$PKG_DIR/opt/dolphin-nas/"
 ln -sf /opt/dolphin-nas/DolphinNAS "$PKG_DIR/usr/bin/dolphin-nas"

@@ -1,6 +1,6 @@
 [Setup]
 AppName=Dolphin HTTPS NAS
-AppVersion=1.0.0
+AppVersion=1.1.0
 DefaultDirName={autopf}\DolphinNAS
 DefaultGroupName=Dolphin HTTPS NAS
 OutputDir=..\dist

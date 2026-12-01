@@ -1,5 +1,5 @@
 pkgname=dolphin-nas
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="Cross-platform HTTPS self-hosted NAS with KDE Dolphin UI"
 arch=('x86_64')
