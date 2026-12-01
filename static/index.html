@@ -53,6 +53,31 @@
       </div>
     </div>
   </div>
+  <!-- Media Player Modal -->
+  <div id="media-modal" class="modal-backdrop hidden">
+    <div class="modal-box modal-wide">
+      <div class="modal-header">
+        <h2 id="media-title">Media Player</h2>
+        <button type="button" id="close-media-btn" class="btn-secondary">Close</button>
+      </div>
+      <div id="media-stage" class="media-stage"></div>
+    </div>
+  </div>
+
+  <!-- Text & Code Editor Modal -->
+  <div id="editor-modal" class="modal-backdrop hidden">
+    <div class="modal-box modal-wide">
+      <div class="modal-header">
+        <h2 id="editor-title">Edit File</h2>
+        <div class="toolbar-group">
+          <span id="editor-status" class="muted"></span>
+          <button type="button" id="save-editor-btn" class="btn-primary">Save (Ctrl+S)</button>
+          <button type="button" id="close-editor-btn" class="btn-secondary">Close</button>
+        </div>
+      </div>
+      <textarea id="editor-textarea" spellcheck="false"></textarea>
+    </div>
+  </div>
 
   <!-- Dolphin Main App Shell -->
   <div id="app-shell" class="hidden">
@@ -103,6 +128,7 @@
 
   <!-- Right-Click Context Menu -->
   <ul id="context-menu" class="context-menu hidden">
+    <li data-action="edit">Edit / View Text</li>
     <li data-action="open">Open</li>
     <li data-action="download">Download</li>
     <li data-action="rename">Rename</li>

@@ -4,9 +4,9 @@ import stat as stat_mod
 import zipfile
 from pathlib import Path
 from typing import Any
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from server import BLOCKED_NAMES, load_config, require_auth, safe_resolve_path
@@ -171,3 +171,80 @@ def download_item(share: str = Query(...), path: str = Query(...)):
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{target.name}.zip"'},
     )
+import mimetypes
+
+
+class SaveTextRequest(BaseModel):
+    share: str
+    path: str
+    content: str
+
+
+@router.get("/stream")
+def stream_media(
+    share: str = Query(...),
+    path: str = Query(...),
+    range_header: str | None = Header(default=None, alias="Range"),
+):
+    """Stream video/audio with HTTP 206 Partial Content range support for seeking."""
+    target = resolve_share_target(share, path)
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Media file not found")
+
+    file_size = target.stat().st_size
+    mime_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+
+    if not range_header or not range_header.startswith("bytes="):
+        return FileResponse(path=target, media_type=mime_type)
+
+    raw_range = range_header.replace("bytes=", "").split(",")[0].strip()
+    start_str, _, end_str = raw_range.partition("-")
+    start = int(start_str) if start_str else 0
+    end = int(end_str) if end_str else min(start + CHUNK_SIZE * 2 - 1, file_size - 1)
+    end = min(end, file_size - 1)
+
+    if start >= file_size or start > end:
+        raise HTTPException(status_code=416, detail="Requested range not satisfiable")
+
+    content_length = end - start + 1
+
+    def iter_range():
+        with target.open("rb") as f:
+            f.seek(start)
+            remaining = content_length
+            while remaining > 0:
+                chunk = f.read(min(CHUNK_SIZE, remaining))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                yield chunk
+
+    headers = {
+        "Content-Range": f"bytes {start}-{end}/{file_size}",
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(content_length),
+    }
+    return StreamingResponse(iter_range(), status_code=206, media_type=mime_type, headers=headers)
+
+
+@router.get("/content")
+def read_text_file(share: str = Query(...), path: str = Query(...)):
+    """Read UTF-8 text/code file up to 2 MB for the in-browser editor."""
+    target = resolve_share_target(share, path)
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    if target.stat().st_size > 2 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File exceeds 2 MB editor limit")
+    try:
+        text = target.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="Binary file cannot be opened in text editor")
+    return {"name": target.name, "content": text}
+
+
+@router.post("/content")
+def write_text_file(payload: SaveTextRequest):
+    """Save edited text/code back to the file safely."""
+    target = resolve_share_target(payload.share, payload.path)
+    target.write_text(payload.content, encoding="utf-8")
+    return {"status": "saved"}

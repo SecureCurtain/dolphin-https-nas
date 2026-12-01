@@ -265,10 +265,24 @@ function updateInfoPanel(item) {
   });
 }
 
+const VIDEO_EXTS = new Set(["mp4", "webm", "ogg", "mkv", "mov"]);
+const AUDIO_EXTS = new Set(["mp3", "wav", "flac", "aac", "m4a", "opus"]);
+const TEXT_EXTS = new Set([
+  "txt", "md", "py", "js", "ts", "html", "css", "json", "yaml", "yml",
+  "sh", "bash", "zsh", "conf", "ini", "toml", "xml", "csv", "log", "rs", "c", "h", "cpp"
+]);
+
 function openItem(item) {
   const fullRel = joinPath(currentPath, item.name);
   if (item.is_dir) {
     navigateTo(currentShare, fullRel, true);
+    return;
+  }
+  const ext = item.name.includes(".") ? item.name.split(".").pop().toLowerCase() : "";
+  if (VIDEO_EXTS.has(ext) || AUDIO_EXTS.has(ext)) {
+    openMediaPlayer(item.name, fullRel, VIDEO_EXTS.has(ext));
+  } else if (TEXT_EXTS.has(ext)) {
+    openTextEditor(item.name, fullRel);
   } else {
     const q = new URLSearchParams({ share: currentShare, path: fullRel });
     window.location.href = `/api/files/download?${q.toString()}`;
@@ -290,6 +304,8 @@ $("context-menu").addEventListener("click", async (e) => {
   const rel = joinPath(currentPath, selectedItem.name);
   if (action === "open") {
     openItem(selectedItem);
+      } else if (action === "edit") {
+    openTextEditor(selectedItem.name, rel);
   } else if (action === "download") {
     const q = new URLSearchParams({ share: currentShare, path: rel });
     window.location.href = `/api/files/download?${q.toString()}`;
@@ -458,6 +474,80 @@ $("btn-logout").addEventListener("click", async () => {
   csrfToken = "";
   $("app-shell").classList.add("hidden");
   initAuth();
+});
+
+/* Media Streaming Player */
+function openMediaPlayer(name, relPath, isVideo) {
+  const stage = $("media-stage");
+  stage.innerHTML = "";
+  $("media-title").textContent = name;
+
+  const q = new URLSearchParams({ share: currentShare, path: relPath });
+  const mediaEl = document.createElement(isVideo ? "video" : "audio");
+  mediaEl.controls = true;
+  mediaEl.autoplay = true;
+  mediaEl.src = `/api/files/stream?${q.toString()}`;
+
+  stage.appendChild(mediaEl);
+  $("media-modal").classList.remove("hidden");
+}
+
+$("close-media-btn").addEventListener("click", () => {
+  $("media-stage").innerHTML = "";
+  $("media-modal").classList.add("hidden");
+});
+
+/* In-Browser Text & Code Editor */
+let editingFilePath = "";
+
+async function openTextEditor(name, relPath) {
+  try {
+    const q = new URLSearchParams({ share: currentShare, path: relPath });
+    const data = await apiFetch(`/api/files/content?${q.toString()}`);
+    editingFilePath = relPath;
+    $("editor-title").textContent = `Editing: ${data.name}`;
+    $("editor-status").textContent = "";
+    $("editor-textarea").value = data.content;
+    $("editor-modal").classList.remove("hidden");
+    $("editor-textarea").focus();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+async function saveTextEditor() {
+  if (!editingFilePath) return;
+  $("editor-status").textContent = "Saving...";
+  try {
+    await apiFetch("/api/files/content", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        share: currentShare,
+        path: editingFilePath,
+        content: $("editor-textarea").value,
+      }),
+    });
+    $("editor-status").textContent = "Saved!";
+    navigateTo(currentShare, currentPath, false);
+  } catch (err) {
+    $("editor-status").textContent = "";
+    alert(`Save failed: ${err.message}`);
+  }
+}
+
+$("save-editor-btn").addEventListener("click", saveTextEditor);
+
+$("close-editor-btn").addEventListener("click", () => {
+  editingFilePath = "";
+  $("editor-modal").classList.add("hidden");
+});
+
+$("editor-textarea").addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    saveTextEditor();
+  }
 });
 
 initAuth();
