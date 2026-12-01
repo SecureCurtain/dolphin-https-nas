@@ -7,7 +7,7 @@ ln -sf /opt/dolphin-nas/DolphinNAS "$PKG_DIR/usr/bin/dolphin-nas"
 
 cat << 'EOF' > "$PKG_DIR/DEBIAN/control"
 Package: dolphin-nas
-Version: 1.0.0
+Version: 1.1.0
 Section: net
 Priority: optional
 Architecture: amd64
@@ -15,4 +15,4 @@ Maintainer: SecureCurtain
 Description: Cross-platform HTTPS self-hosted NAS with KDE Dolphin UI
 EOF
 
-dpkg-deb --build "$PKG_DIR" "dist/dolphin-nas_1.0.0_amd64.deb"
+dpkg-deb --build "$PKG_DIR" "dist/dolphin-nas_1.1.0_amd64.deb"
