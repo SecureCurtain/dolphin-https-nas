@@ -309,6 +309,13 @@ $("context-menu").addEventListener("click", async (e) => {
   } else if (action === "download") {
     const q = new URLSearchParams({ share: currentShare, path: rel });
     window.location.href = `/api/files/download?${q.toString()}`;
+      } else if (action === "share") {
+    if (selectedItem.is_dir) {
+      alert("Only individual files can be shared via link.");
+      return;
+    }
+    openShareLinkModal(selectedItem.name, rel);
+
   } else if (action === "rename") {
     const nextName = prompt("Rename to:", selectedItem.name);
     if (!nextName || nextName === selectedItem.name) return;
@@ -710,6 +717,63 @@ $("empty-trash-btn").addEventListener("click", async () => {
   const q = new URLSearchParams({ share: currentShare });
   await apiFetch(`/api/files/trash/empty?${q.toString()}`, { method: "DELETE" });
   await renderTrashList();
+});
+
+/* Expiring PIN-Protected Share Links */
+let shareTargetPath = "";
+
+function openShareLinkModal(filename, relPath) {
+  shareTargetPath = relPath;
+  $("share-link-title").textContent = `Share: ${filename}`;
+  $("share-pin").value = "";
+  $("share-url-output").value = "";
+  $("share-result-box").classList.add("hidden");
+  $("share-link-modal").classList.remove("hidden");
+}
+
+$("close-share-link-btn").addEventListener("click", () => {
+  $("share-link-modal").classList.add("hidden");
+});
+
+$("generate-share-btn").addEventListener("click", async () => {
+  try {
+    const minutes = parseInt($("share-expiry").value, 10) || 60;
+    const pin = $("share-pin").value.trim();
+    const res = await apiFetch("/api/shares/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        share: currentShare,
+        path: shareTargetPath,
+        expires_minutes: minutes,
+        pin,
+      }),
+    });
+    const fullUrl = new URL(res.url, window.location.origin);
+    if (pin) fullUrl.searchParams.set("pin", pin);
+    $("share-url-output").value = fullUrl.toString();
+    $("share-result-box").classList.remove("hidden");
+    $("share-url-output").select();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+/* Security Audit Log Viewer */
+$("btn-audit").addEventListener("click", async () => {
+  $("audit-log-box").textContent = "Loading audit log...";
+  $("audit-modal").classList.remove("hidden");
+  try {
+    const data = await apiFetch("/api/admin/audit");
+    const lines = data.lines || [];
+    $("audit-log-box").textContent = lines.length > 0 ? lines.join("\n") : "No security events recorded yet.";
+  } catch (err) {
+    $("audit-log-box").textContent = `Error: ${err.message}`;
+  }
+});
+
+$("close-audit-btn").addEventListener("click", () => {
+  $("audit-modal").classList.add("hidden");
 });
 
 initAuth();

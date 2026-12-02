@@ -78,6 +78,44 @@
       <textarea id="editor-textarea" spellcheck="false"></textarea>
     </div>
   </div>
+  
+  <!-- Expiring Share Link Modal -->
+  <div id="share-link-modal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h2 id="share-link-title">Create Expiring Share Link</h2>
+      <label>Expires After
+        <select id="share-expiry" class="full-select">
+          <option value="15">15 Minutes</option>
+          <option value="60" selected>1 Hour</option>
+          <option value="1440">24 Hours</option>
+          <option value="10080">7 Days</option>
+        </select>
+      </label>
+      <label>Optional PIN (leave blank for no PIN)
+        <input type="text" id="share-pin" placeholder="e.g. 4829">
+      </label>
+      <div id="share-result-box" class="hidden">
+        <label>Generated HTTPS Share URL
+          <input type="text" id="share-url-output" readonly>
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="close-share-link-btn" class="btn-secondary">Close</button>
+        <button type="button" id="generate-share-btn" class="btn-primary">Generate Link</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Security Audit Log Modal -->
+  <div id="audit-modal" class="modal-backdrop hidden">
+    <div class="modal-box modal-wide">
+      <div class="modal-header">
+        <h2>Security Audit Log</h2>
+        <button type="button" id="close-audit-btn" class="btn-secondary">Close</button>
+      </div>
+      <pre id="audit-log-box" class="audit-box"></pre>
+    </div>
+  </div>
 
   <!-- Dolphin Main App Shell -->
     <!-- Trash Bin Modal -->
@@ -113,6 +151,8 @@
         <input type="file" id="file-input" multiple class="hidden">
         <button id="btn-mkdir">New Folder</button>
         <button id="btn-split" title="Toggle Split View (F3)">Split (F3)</button>
+        <button id="btn-audit">Audit Log</button>
+        <button id="btn-audit">Audit Log</button>
         <button id="btn-storage">Storage</button>
         <button id="btn-logout">Logout</button>
       </div>
@@ -160,7 +200,8 @@
   <ul id="context-menu" class="context-menu hidden">
     <li data-action="edit">Edit / View Text</li>
     <li data-action="open">Open</li>
-    <li data-action="download">Download</li>
+    <li data-action="download">Download</li> 
+    <li data-action="share">Share Link...</li>
     <li data-action="rename">Rename</li>
     <li data-action="delete" class="danger">Delete</li>
   </ul>

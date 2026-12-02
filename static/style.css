@@ -558,3 +558,27 @@ button:disabled {
   max-height: 55vh;
   overflow-y: auto;
 }
+
+/* Share Link & Audit Log Modals */
+.full-select {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  background: #1b1e20;
+  border: 1px solid #31363b;
+  border-radius: 4px;
+  color: #eff0f1;
+}
+
+.audit-box {
+  background: #1b1e20;
+  border: 1px solid #31363b;
+  border-radius: 4px;
+  padding: 12px;
+  height: 55vh;
+  overflow-y: auto;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.82rem;
+  color: #bdc3c7;
+  white-space: pre-wrap;
+}

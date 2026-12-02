@@ -56,6 +56,16 @@ SESSIONS: Dict[str, dict] = {}
 FAILED_LOGINS: Dict[str, list] = {}
 SESSION_TTL = 1800  # 30 minutes
 
+AUDIT_LOG_PATH = DATA_ROOT / "data" / "audit.log"
+SHARE_LINKS: Dict[str, dict] = {}
+
+
+def log_audit(event: str, client_ip: str = "-", detail: str = "") -> None:
+    """Append a timestamped security event to audit.log."""
+    ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+    line = f"[{ts}] [{client_ip}] {event}: {detail}\n"
+    with AUDIT_LOG_PATH.open("a", encoding="utf-8") as f:
+        f.write(line)
 
 
 class ShareItem(BaseModel):
@@ -194,6 +204,7 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
     now = time.time()
     attempts = [t for t in FAILED_LOGINS.get(client_ip, []) if now - t < 900]
     if len(attempts) >= 5:
+        log_audit("LOCKOUT", client_ip, "Too many failed login attempts")
         raise HTTPException(status_code=429, detail="Too many failed logins. Try again in 15 minutes.")
 
     valid_user = secrets.compare_digest(payload.username.strip(), cfg["username"])
@@ -205,6 +216,7 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
     if not (valid_user and valid_pass):
         attempts.append(now)
         FAILED_LOGINS[client_ip] = attempts
+        log_audit("LOGIN_FAILED", client_ip, f"User={payload.username.strip()}")
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
     FAILED_LOGINS.pop(client_ip, None)
@@ -220,6 +232,7 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
         samesite="strict",
         path="/",
     )
+    log_audit("LOGIN_OK", client_ip, f"User={cfg['username']}")
     return {"status": "ok", "csrf_token": csrf}
 
 
@@ -242,6 +255,77 @@ def update_shares(shares: List[ShareItem], session: dict = Depends(require_auth)
     return {"status": "updated", "shares": [{"id": s["id"], "name": s["name"]} for s in cfg["shares"]]}
 
 
+from fastapi.responses import FileResponse
+
+
+class CreateShareLinkRequest(BaseModel):
+    share: str
+    path: str
+    expires_minutes: int = 60
+    pin: str = ""
+
+
+@app.get("/api/admin/audit")
+def get_audit_logs(session: dict = Depends(require_auth)):
+    if not AUDIT_LOG_PATH.exists():
+        return {"lines": []}
+    lines = AUDIT_LOG_PATH.read_text(encoding="utf-8").splitlines()[-150:]
+    lines.reverse()
+    return {"lines": lines}
+
+
+@app.post("/api/shares/create")
+def create_share_link(
+    payload: CreateShareLinkRequest,
+    request: Request,
+    session: dict = Depends(require_auth),
+):
+    cfg = load_config()
+    share_map = {s["id"]: s["path"] for s in cfg.get("shares", [])}
+    if payload.share not in share_map:
+        raise HTTPException(status_code=404, detail="Unknown storage share")
+
+    target = safe_resolve_path(share_map[payload.share], payload.path)
+    if not target.is_file():
+        raise HTTPException(status_code=400, detail="Only individual files can be shared via link")
+
+    minutes = max(5, min(payload.expires_minutes, 10080))  # 5 mins to 7 days
+    link_id = secrets.token_urlsafe(18)
+    pin_clean = payload.pin.strip()
+
+    SHARE_LINKS[link_id] = {
+        "file_path": str(target),
+        "filename": target.name,
+        "expires_at": time.time() + (minutes * 60),
+        "pin_hash": ph.hash(pin_clean) if pin_clean else None,
+    }
+    client_ip = request.client.host if request.client else "-"
+    log_audit("SHARE_CREATED", client_ip, f"{target.name} ({minutes}m, pin={bool(pin_clean)})")
+    return {"link_id": link_id, "url": f"/s/{link_id}", "expires_minutes": minutes}
+
+
+@app.get("/s/{link_id}")
+def access_shared_file(link_id: str, request: Request, pin: str = ""):
+    entry = SHARE_LINKS.get(link_id)
+    if not entry or time.time() > entry["expires_at"]:
+        SHARE_LINKS.pop(link_id, None)
+        raise HTTPException(status_code=410, detail="This share link has expired or does not exist")
+
+    if entry["pin_hash"]:
+        if not pin:
+            raise HTTPException(status_code=401, detail="PIN required (?pin=YOUR_PIN)")
+        try:
+            ph.verify(entry["pin_hash"], pin)
+        except VerifyMismatchError:
+            raise HTTPException(status_code=403, detail="Invalid PIN")
+
+    target = Path(entry["file_path"])
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Shared file no longer exists")
+
+    client_ip = request.client.host if request.client else "-"
+    log_audit("SHARE_DOWNLOAD", client_ip, entry["filename"])
+    return FileResponse(path=target, filename=entry["filename"])
 
 
 
