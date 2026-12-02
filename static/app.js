@@ -385,6 +385,17 @@ $("btn-mkdir").addEventListener("click", async () => {
   navigateTo(currentShare, currentPath, false);
 });
 
+$("btn-download").addEventListener("click", () => {
+  if (!selectedItem) {
+    alert("Click a file or folder to select it first.");
+    return;
+  }
+  const rel = joinPath(currentPath, selectedItem.name);
+  const q = new URLSearchParams({ share: currentShare, path: rel });
+  window.location.href = `/api/files/download?${q.toString()}`;
+});
+
+
 $("btn-upload").addEventListener("click", () => $("file-input").click());
 $("file-input").addEventListener("change", (e) => uploadFiles(e.target.files));
 

@@ -2,6 +2,8 @@ import io
 import shutil
 import stat as stat_mod
 import zipfile
+import tempfile
+from starlette.background import BackgroundTask
 from pathlib import Path
 from typing import Any
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
@@ -159,19 +161,24 @@ def download_item(share: str = Query(...), path: str = Query(...)):
     if target.is_file():
         return FileResponse(path=target, filename=target.name)
 
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+    tmp_path = Path(tmp.name)
+    tmp.close()
+
+    with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for item in target.rglob("*"):
-            if any(p.lower() in BLOCKED_NAMES for p in item.parts):
+            if any(p.lower() in BLOCKED_NAMES or p == ".dolphin_trash" for p in item.parts):
                 continue
             if item.is_file():
                 zf.write(item, arcname=item.relative_to(target.parent))
-    buf.seek(0)
-    return StreamingResponse(
-        buf,
+
+    return FileResponse(
+        path=tmp_path,
+        filename=f"{target.name}.zip",
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{target.name}.zip"'},
+        background=BackgroundTask(lambda: tmp_path.unlink(missing_ok=True)),
     )
+
 import mimetypes
 
 
