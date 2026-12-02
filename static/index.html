@@ -147,7 +147,10 @@
         <button id="btn-view-icons" class="active" title="Icons View">&#9638;</button>
         <button id="btn-view-details" title="Details View">&#9776;</button>
         <input type="search" id="search-input" placeholder="Filter files...">
+        <button id="btn-deep-search" title="Search all subfolders">Search All</button>
         <button id="btn-upload" class="btn-primary">+ Upload</button>
+        <button id="btn-upload-folder">+ Folder</button>
+        <input type="file" id="folder-input" webkitdirectory directory multiple class="hidden">
         <input type="file" id="file-input" multiple class="hidden">
         <button id="btn-mkdir">New Folder</button>
         <button id="btn-download" title="Download selected file or folder (.zip)">Download</button>
@@ -175,6 +178,17 @@
 
       <main id="drop-zone" class="file-pane">
         <div id="upload-banner" class="upload-banner hidden">Uploading...</div>
+                <div id="batch-bar" class="batch-bar hidden">
+          <span id="batch-count">0 selected</span>
+          <div class="toolbar-group">
+            <button type="button" id="batch-select-all">Select All</button>
+            <button type="button" id="batch-zip-btn" class="btn-primary">Download .zip</button>
+            <button type="button" id="batch-copy-split-btn">Copy &rarr; Split</button>
+            <button type="button" id="batch-move-split-btn">Move &rarr; Split</button>
+            <button type="button" id="batch-trash-btn" class="btn-danger">Trash Selected</button>
+            <button type="button" id="batch-clear-btn">Clear</button>
+          </div>
+        </div>
         <div id="file-container" class="icons-grid"></div>
       </main>
       
@@ -203,6 +217,8 @@
     <li data-action="open">Open</li>
     <li data-action="download">Download</li> 
     <li data-action="share">Share Link...</li>
+    <li data-action="compress">Compress (.zip)</li>
+    <li data-action="extract">Extract Archive</li>
     <li data-action="rename">Rename</li>
     <li data-action="delete" class="danger">Delete</li>
   </ul>

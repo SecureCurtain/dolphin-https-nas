@@ -2,6 +2,8 @@ import io
 import shutil
 import stat as stat_mod
 import zipfile
+import tarfile
+import fnmatch
 import tempfile
 from starlette.background import BackgroundTask
 from pathlib import Path
@@ -138,18 +140,21 @@ def delete_item(share: str = Query(...), path: str = Query(...)):
 async def upload_file(
     share: str = Form(...),
     path: str = Form(""),
+    rel_dir: str = Form(""),
     file: UploadFile = File(...),
 ):
-    dest_dir = resolve_share_target(share, path)
-    if not dest_dir.is_dir():
-        raise HTTPException(status_code=400, detail="Target upload folder does not exist")
+    target_sub = f"{path}/{rel_dir}".strip("/") if rel_dir else path
+    dest_dir = resolve_share_target(share, target_sub)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
     safe_name = Path(file.filename or "upload.bin").name
-    dest_file = resolve_share_target(share, f"{path}/{safe_name}".strip("/"))
+    dest_file = resolve_share_target(share, f"{target_sub}/{safe_name}".strip("/"))
 
     with dest_file.open("wb") as out:
         while chunk := await file.read(CHUNK_SIZE):
             out.write(chunk)
     return {"status": "uploaded", "name": safe_name}
+
 
 
 @router.get("/download")
@@ -346,3 +351,175 @@ def empty_trash(share: str = Query(...)):
     if trash_dir.exists():
         shutil.rmtree(trash_dir)
     return {"status": "emptied"}
+
+
+@router.get("/search")
+def search_files(share: str = Query(...), path: str = Query(""), q: str = Query(...)):
+    """Recursively search files and folders inside the active share."""
+    base_dir = resolve_share_target(share, path)
+    if not base_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Directory not found")
+
+    pattern = q.strip() if any(ch in q for ch in "*?[]") else f"*{q.strip()}*"
+    matches = []
+    for entry in base_dir.rglob("*"):
+        if any(p.lower() in BLOCKED_NAMES or p == ".dolphin_trash" for p in entry.parts):
+            continue
+        if fnmatch.fnmatch(entry.name.lower(), pattern.lower()):
+            try:
+                st = entry.stat()
+                rel_to_share = entry.relative_to(resolve_share_target(share, "")).as_posix()
+                matches.append({
+                    "name": entry.name,
+                    "rel_path": rel_to_share,
+                    "is_dir": entry.is_dir(),
+                    "size": 0 if entry.is_dir() else st.st_size,
+                    "modified": st.st_mtime,
+                    "mode": stat_mod.filemode(st.st_mode),
+                })
+            except OSError:
+                continue
+        if len(matches) >= 300:
+            break
+    return {"items": matches}
+
+
+@router.post("/compress")
+def compress_item(payload: PathAction):
+    """Compress a file or folder into a .zip archive right next to it."""
+    target = resolve_share_target(payload.share, payload.path)
+    if not target.exists():
+        raise HTTPException(status_code=404, detail="Item not found")
+
+    zip_path = target.parent / f"{target.name}.zip"
+    counter = 1
+    while zip_path.exists():
+        zip_path = target.parent / f"{target.name}_{counter}.zip"
+        counter += 1
+
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        if target.is_file():
+            zf.write(target, arcname=target.name)
+        else:
+            for item in target.rglob("*"):
+                if any(p.lower() in BLOCKED_NAMES or p == ".dolphin_trash" for p in item.parts):
+                    continue
+                if item.is_file():
+                    zf.write(item, arcname=item.relative_to(target.parent))
+    return {"status": "compressed", "name": zip_path.name}
+
+
+@router.post("/extract")
+def extract_archive(payload: PathAction):
+    """Safely extract a .zip or .tar/.tar.gz archive into a folder next to it."""
+    target = resolve_share_target(payload.share, payload.path)
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Archive file not found")
+
+    lower = target.name.lower()
+    folder_name = target.stem[:-4] if lower.endswith(".tar.gz") else target.stem
+    extract_dir = resolve_share_target(
+        payload.share,
+        str((target.parent / folder_name).relative_to(resolve_share_target(payload.share, ""))),
+    )
+    extract_dir.mkdir(parents=True, exist_ok=True)
+
+    if lower.endswith(".zip"):
+        with zipfile.ZipFile(target, "r") as zf:
+            for member in zf.infolist():
+                dest = (extract_dir / member.filename).resolve()
+                if not dest.is_relative_to(extract_dir):
+                    raise HTTPException(status_code=403, detail="Unsafe path inside archive blocked")
+            zf.extractall(extract_dir)
+    elif lower.endswith((".tar", ".tar.gz", ".tgz")):
+        with tarfile.open(target, "r:*") as tf:
+            tf.extractall(extract_dir, filter="data")
+    else:
+        raise HTTPException(status_code=400, detail="Supported archives: .zip, .tar, .tar.gz, .tgz")
+
+    return {"status": "extracted", "folder": extract_dir.name}
+
+class BatchPathsRequest(BaseModel):
+    share: str
+    paths: list[str]
+
+
+class BatchTransferRequest(BaseModel):
+    share: str
+    paths: list[str]
+    dest_share: str
+    dest_path: str
+    mode: str = "copy"  # "copy" or "move"
+
+
+@router.post("/batch/trash")
+def batch_move_to_trash(payload: BatchPathsRequest):
+    """Move multiple selected files/folders into .dolphin_trash."""
+    share_root = resolve_share_target(payload.share, "")
+    trash_dir = share_root / ".dolphin_trash"
+    trash_dir.mkdir(exist_ok=True)
+
+    for rel in payload.paths:
+        src = resolve_share_target(payload.share, rel)
+        if src == share_root or not src.exists():
+            continue
+        stamp = int(time_mod.time() * 1000)
+        trash_id = f"{stamp}__{src.name}"
+        shutil.move(str(src), str(trash_dir / trash_id))
+        (trash_dir / f"{trash_id}.meta").write_text(rel.lstrip("/\\"), encoding="utf-8")
+    return {"status": "trashed", "count": len(payload.paths)}
+
+
+@router.post("/batch/transfer")
+def batch_transfer_items(payload: BatchTransferRequest):
+    """Copy or move multiple selected items to a target folder/share."""
+    dest_dir = resolve_share_target(payload.dest_share, payload.dest_path)
+    if not dest_dir.is_dir():
+        raise HTTPException(status_code=400, detail="Destination directory does not exist")
+
+    for rel in payload.paths:
+        src = resolve_share_target(payload.share, rel)
+        if not src.exists():
+            continue
+        dst = dest_dir / src.name
+        if src == dst:
+            continue
+        if payload.mode == "move":
+            shutil.move(str(src), str(dst))
+        elif src.is_dir():
+            shutil.copytree(src, dst)
+        else:
+            shutil.copy2(src, dst)
+    return {"status": "ok", "count": len(payload.paths)}
+
+
+@router.post("/batch/zip")
+def batch_download_zip(payload: BatchPathsRequest):
+    """Zip multiple selected files/folders into a single downloadable archive."""
+    if not payload.paths:
+        raise HTTPException(status_code=400, detail="No items selected")
+
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+    tmp_path = Path(tmp.name)
+    tmp.close()
+
+    with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for rel in payload.paths:
+            target = resolve_share_target(payload.share, rel)
+            if not target.exists():
+                continue
+            if target.is_file():
+                zf.write(target, arcname=target.name)
+            else:
+                for item in target.rglob("*"):
+                    if any(p.lower() in BLOCKED_NAMES or p == ".dolphin_trash" for p in item.parts):
+                        continue
+                    if item.is_file():
+                        zf.write(item, arcname=item.relative_to(target.parent))
+
+    return FileResponse(
+        path=tmp_path,
+        filename="dolphin-selection.zip",
+        media_type="application/zip",
+        background=BackgroundTask(lambda: tmp_path.unlink(missing_ok=True)),
+    )

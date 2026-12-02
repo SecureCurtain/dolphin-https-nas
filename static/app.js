@@ -7,6 +7,8 @@ let historyStack = [];
 let historyIndex = -1;
 let currentItems = [];
 let selectedItem = null;
+let selectedNames = new Set();
+let clipboard = null; // { mode: "copy"|"move", share, paths: [] }
 let viewMode = "icons";
 
 const $ = (id) => document.getElementById(id);
@@ -133,6 +135,9 @@ async function navigateTo(shareId, path, pushHistory = true) {
     currentPath = path;
     currentItems = data.items || [];
     selectedItem = null;
+    selectedNames.clear();
+    updateBatchBar();
+
     if (pushHistory) {
       historyStack = historyStack.slice(0, historyIndex + 1);
       historyStack.push({ share: shareId, path });
@@ -187,6 +192,7 @@ function renderBreadcrumbs() {
   });
 }
 
+/* Replace the loop inside renderFiles() with this checkbox-aware version */
 function renderFiles() {
   const container = $("file-container");
   container.className = viewMode === "icons" ? "icons-grid" : "details-list";
@@ -195,30 +201,61 @@ function renderFiles() {
   const visible = filter
     ? currentItems.filter((it) => it.name.toLowerCase().includes(filter))
     : currentItems;
+
   visible.forEach((item) => {
     const el = document.createElement("div");
     el.className = "file-item";
-    if (selectedItem && selectedItem.name === item.name) el.classList.add("selected");
+    if ((selectedItem && selectedItem.name === item.name) || selectedNames.has(item.name)) {
+      el.classList.add("selected");
+    }
+
+    const chk = document.createElement("input");
+    chk.type = "checkbox";
+    chk.className = "item-check";
+    chk.checked = selectedNames.has(item.name);
+    chk.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (chk.checked) selectedNames.add(item.name);
+      else selectedNames.delete(item.name);
+      updateBatchBar();
+      renderFiles();
+    });
+
     const icon = document.createElement("div");
     icon.className = "file-icon";
     icon.textContent = item.is_dir ? "📁" : "📄";
+
     const name = document.createElement("div");
     name.className = "file-name";
     name.textContent = item.name;
+
     const size = document.createElement("div");
     size.className = "file-meta";
     size.textContent = item.is_dir ? "Folder" : formatBytes(item.size);
+
     const mod = document.createElement("div");
     mod.className = "file-meta";
     mod.textContent = new Date(item.modified * 1000).toLocaleString();
-    el.append(icon, name, size, mod);
+
+    el.append(chk, icon, name, size, mod);
+
     el.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (e.ctrlKey || e.metaKey) {
+        if (selectedNames.has(item.name)) selectedNames.delete(item.name);
+        else selectedNames.add(item.name);
+        updateBatchBar();
+      } else {
+        selectedNames.clear();
+        updateBatchBar();
+      }
       selectedItem = item;
       renderFiles();
       updateInfoPanel(item);
     });
+
     el.addEventListener("dblclick", () => openItem(item));
+
     el.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -227,9 +264,11 @@ function renderFiles() {
       updateInfoPanel(item);
       showContextMenu(e.clientX, e.clientY);
     });
+
     container.appendChild(el);
   });
 }
+
 function updateInfoPanel(item) {
   const preview = $("preview-box");
   const meta = $("meta-list");
@@ -329,6 +368,21 @@ $("context-menu").addEventListener("click", async (e) => {
       }),
     });
     navigateTo(currentShare, currentPath, false);
+      } else if (action === "compress") {
+    await apiFetch("/api/files/compress", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ share: currentShare, path: rel }),
+    });
+    navigateTo(currentShare, currentPath, false);
+  } else if (action === "extract") {
+    await apiFetch("/api/files/extract", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ share: currentShare, path: rel }),
+    });
+    navigateTo(currentShare, currentPath, false);
+
    } else if (action === "delete") {
     if (!confirm(`Move "${selectedItem.name}" to Trash?`)) return;
     await apiFetch("/api/files/trash/move", {
@@ -417,10 +471,13 @@ async function uploadFiles(fileList) {
   try {
     for (let i = 0; i < fileList.length; i++) {
       const f = fileList[i];
-      banner.textContent = `Uploading ${i + 1}/${fileList.length}: ${f.name}...`;
+      const relFull = f.webkitRelativePath || "";
+      const relDir = relFull.includes("/") ? relFull.split("/").slice(0, -1).join("/") : "";
+      banner.textContent = `Uploading ${i + 1}/${fileList.length}: ${relFull || f.name}...`;
       const form = new FormData();
       form.append("share", currentShare);
       form.append("path", currentPath);
+      form.append("rel_dir", relDir);
       form.append("file", f);
       await apiFetch("/api/files/upload", { method: "POST", body: form });
     }
@@ -430,8 +487,10 @@ async function uploadFiles(fileList) {
   } finally {
     banner.classList.add("hidden");
     $("file-input").value = "";
+    $("folder-input").value = "";
   }
 }
+
 
 let editableShares = [];
 $("btn-storage").addEventListener("click", () => {
@@ -785,6 +844,186 @@ $("btn-audit").addEventListener("click", async () => {
 
 $("close-audit-btn").addEventListener("click", () => {
   $("audit-modal").classList.add("hidden");
+});
+
+/* Folder Upload & Deep Subfolder Search */
+$("btn-upload-folder").addEventListener("click", () => $("folder-input").click());
+$("folder-input").addEventListener("change", (e) => uploadFiles(e.target.files));
+
+async function runDeepSearch() {
+  const term = $("search-input").value.trim();
+  if (!term) {
+    navigateTo(currentShare, currentPath, false);
+    return;
+  }
+  try {
+    const q = new URLSearchParams({ share: currentShare, path: currentPath, q: term });
+    const data = await apiFetch(`/api/files/search?${q.toString()}`);
+    currentItems = data.items || [];
+    selectedItem = null;
+    renderFiles();
+    updateInfoPanel(null);
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+$("btn-deep-search").addEventListener("click", runDeepSearch);
+$("search-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    runDeepSearch();
+  }
+});
+
+/* Batch Bar & Desktop Dolphin Keyboard Shortcuts */
+function getActivePaths() {
+  if (selectedNames.size > 0) {
+    return Array.from(selectedNames).map((n) => joinPath(currentPath, n));
+  }
+  return selectedItem ? [joinPath(currentPath, selectedItem.name)] : [];
+}
+
+function updateBatchBar() {
+  const bar = $("batch-bar");
+  if (selectedNames.size === 0) {
+    bar.classList.add("hidden");
+    return;
+  }
+  $("batch-count").textContent = `${selectedNames.size} selected`;
+  bar.classList.remove("hidden");
+}
+
+$("batch-select-all").addEventListener("click", () => {
+  currentItems.forEach((it) => selectedNames.add(it.name));
+  updateBatchBar();
+  renderFiles();
+});
+
+$("batch-clear-btn").addEventListener("click", () => {
+  selectedNames.clear();
+  updateBatchBar();
+  renderFiles();
+});
+
+$("batch-trash-btn").addEventListener("click", async () => {
+  const paths = getActivePaths();
+  if (!paths.length || !confirm(`Move ${paths.length} item(s) to Trash?`)) return;
+  await apiFetch("/api/files/batch/trash", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ share: currentShare, paths }),
+  });
+  navigateTo(currentShare, currentPath, false);
+});
+
+async function batchTransferToSplit(mode) {
+  if (!splitOpen) {
+    alert("Open Split View (F3) first to pick a destination folder.");
+    return;
+  }
+  const paths = getActivePaths();
+  if (!paths.length) return;
+  await apiFetch("/api/files/batch/transfer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      share: currentShare,
+      paths,
+      dest_share: splitShare,
+      dest_path: splitPath,
+      mode,
+    }),
+  });
+  navigateTo(currentShare, currentPath, false);
+  loadSplitDir(splitShare, splitPath);
+}
+
+$("batch-copy-split-btn").addEventListener("click", () => batchTransferToSplit("copy"));
+$("batch-move-split-btn").addEventListener("click", () => batchTransferToSplit("move"));
+
+$("batch-zip-btn").addEventListener("click", async () => {
+  const paths = getActivePaths();
+  if (!paths.length) return;
+  const res = await fetch("/api/files/batch/zip", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify({ share: currentShare, paths }),
+    credentials: "same-origin",
+  });
+  if (!res.ok) {
+    alert("Batch zip download failed");
+    return;
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "dolphin-selection.zip";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+document.addEventListener("keydown", async (e) => {
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+    e.preventDefault();
+    currentItems.forEach((it) => selectedNames.add(it.name));
+    updateBatchBar();
+    renderFiles();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
+    const paths = getActivePaths();
+    if (paths.length) clipboard = { mode: "copy", share: currentShare, paths };
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "x") {
+    const paths = getActivePaths();
+    if (paths.length) clipboard = { mode: "move", share: currentShare, paths };
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v" && clipboard) {
+    e.preventDefault();
+    await apiFetch("/api/files/batch/transfer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        share: clipboard.share,
+        paths: clipboard.paths,
+        dest_share: currentShare,
+        dest_path: currentPath,
+        mode: clipboard.mode,
+      }),
+    });
+    if (clipboard.mode === "move") clipboard = null;
+    navigateTo(currentShare, currentPath, false);
+  } else if (e.key === "F2" && selectedItem) {
+    e.preventDefault();
+    const nextName = prompt("Rename to:", selectedItem.name);
+    if (!nextName || nextName === selectedItem.name) return;
+    await apiFetch("/api/files/rename", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        share: currentShare,
+        src_path: joinPath(currentPath, selectedItem.name),
+        dest_path: joinPath(currentPath, nextName),
+      }),
+    });
+    navigateTo(currentShare, currentPath, false);
+  } else if (e.key === "Delete") {
+    const paths = getActivePaths();
+    if (!paths.length || !confirm(`Move ${paths.length} item(s) to Trash?`)) return;
+    await apiFetch("/api/files/batch/trash", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ share: currentShare, paths }),
+    });
+    navigateTo(currentShare, currentPath, false);
+  } else if (e.key === "Backspace" && currentPath) {
+    e.preventDefault();
+    $("btn-up").click();
+  } else if (e.key === "F5") {
+    e.preventDefault();
+    navigateTo(currentShare, currentPath, false);
+  }
 });
 
 initAuth();
