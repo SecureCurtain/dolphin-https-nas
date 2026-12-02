@@ -13,8 +13,8 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: |
@@ -22,7 +22,7 @@ jobs:
           pyinstaller --noconfirm --onedir --name DolphinNAS --add-data "static;static" --hidden-import file_routes --hidden-import firewall_setup --hidden-import service_setup server.py
           choco install innosetup -y
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows-installer.iss
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-installer
           path: dist/DolphinNAS-*-Windows-Setup.exe
@@ -30,8 +30,8 @@ jobs:
   build-debian:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: |
@@ -39,7 +39,7 @@ jobs:
           pyinstaller --noconfirm --onedir --name DolphinNAS --add-data "static:static" --hidden-import file_routes --hidden-import firewall_setup --hidden-import service_setup server.py
           chmod +x packaging/build-deb.sh
           ./packaging/build-deb.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: debian-package
           path: dist/*.deb
@@ -49,7 +49,7 @@ jobs:
     container:
       image: archlinux:latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: |
           pacman -Syu --noconfirm python python-pip binutils fakeroot sudo debugedit
           useradd -m builder
@@ -57,7 +57,7 @@ jobs:
           su builder -c "python -m venv venv && ./venv/bin/pip install -r requirements.txt pyinstaller"
           su builder -c "./venv/bin/pyinstaller --noconfirm --onedir --name DolphinNAS --add-data 'static:static' --hidden-import file_routes --hidden-import firewall_setup --hidden-import service_setup server.py"
           su builder -c "cd packaging && makepkg -f && mv *.pkg.tar.zst ../dist/"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: arch-package
           path: dist/*.pkg.tar.zst
@@ -65,8 +65,8 @@ jobs:
   build-macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: |
@@ -74,7 +74,7 @@ jobs:
           pyinstaller --noconfirm --windowed --name DolphinNAS --add-data "static:static" --hidden-import file_routes --hidden-import firewall_setup --hidden-import service_setup server.py
           chmod +x packaging/build-macos.sh
           ./packaging/build-macos.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-dmg
           path: dist/*.dmg
@@ -84,7 +84,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
       - uses: softprops/action-gh-release@v2
