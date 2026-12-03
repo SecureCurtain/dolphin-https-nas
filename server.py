@@ -1,3 +1,6 @@
+import base64
+import hmac
+import struct
 import json
 import os
 import secrets
@@ -5,7 +8,8 @@ import sys
 import time
 from pathlib import Path
 from typing import Dict, List
-
+import platform
+from tls_setup import ensure_certs, get_local_dns_names, get_local_ips
 import uvicorn
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -13,7 +17,8 @@ from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Re
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-
+from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from tls_setup import ensure_certs
 
 
@@ -55,9 +60,25 @@ BLOCKED_NAMES = {
 SESSIONS: Dict[str, dict] = {}
 FAILED_LOGINS: Dict[str, list] = {}
 SESSION_TTL = 1800  # 30 minutes
-
+SERVER_START_TIME = time.time()
 AUDIT_LOG_PATH = DATA_ROOT / "data" / "audit.log"
 SHARE_LINKS: Dict[str, dict] = {}
+LINKS_PATH = DATA_ROOT / "data" / "share_links.json"
+
+
+def load_links() -> Dict[str, dict]:
+    if not LINKS_PATH.exists():
+        return {}
+    try:
+        data = json.loads(LINKS_PATH.read_text(encoding="utf-8"))
+        now = time.time()
+        return {k: v for k, v in data.items() if v.get("expires_at", 0) > now}
+    except Exception:
+        return {}
+
+
+def save_links(links: Dict[str, dict]) -> None:
+    LINKS_PATH.write_text(json.dumps(links, indent=2), encoding="utf-8")
 
 
 def log_audit(event: str, client_ip: str = "-", detail: str = "") -> None:
@@ -83,7 +104,7 @@ class SetupRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str
     password: str
-
+    totp_code: str = ""
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
@@ -166,14 +187,21 @@ def health():
 @app.get("/api/auth/status")
 def auth_status(__Host_session: str | None = Cookie(default=None, alias="__Host-session")):
     cfg = load_config()
-    logged_in = bool(__Host_session and __Host_session in SESSIONS)
-    shares = [{"id": s["id"], "name": s["name"]} for s in cfg["shares"]] if (cfg and logged_in) else []
+    session = SESSIONS.get(__Host_session) if __Host_session else None
+    logged_in = session is not None
+    shares = []
+    if cfg and logged_in:
+        if session.get("role", "admin") == "admin":
+            shares = [{"id": s["id"], "name": s["name"]} for s in cfg["shares"]]
+        else:
+            user = next((u for u in cfg.get("users", []) if u.get("username") == session.get("username")), None)
+            perms = (user or {}).get("permissions", {})
+            shares = [{"id": s["id"], "name": s["name"]} for s in cfg["shares"] if perms.get(s["id"], "none") != "none"]
     return {
         "setup_complete": cfg is not None,
         "authenticated": logged_in,
         "shares": shares,
     }
-
 
 @app.post("/api/auth/setup")
 def auth_setup(payload: SetupRequest):
@@ -193,6 +221,43 @@ def auth_setup(payload: SetupRequest):
     save_config(cfg)
     return {"status": "setup_complete"}
 
+def generate_totp_secret() -> str:
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii")
+
+
+def verify_totp_code(secret_b32: str, code: str) -> bool:
+    clean = code.strip().replace(" ", "")
+    if not clean.isdigit() or len(clean) != 6:
+        return False
+    try:
+        key = base64.b32decode(secret_b32.upper())
+    except Exception:
+        return False
+    counter = int(time.time() // 30)
+    for offset in (-1, 0, 1):
+        msg = struct.pack(">Q", counter + offset)
+        digest = hmac.new(key, msg, "sha1").digest()
+        pos = digest[-1] & 0x0F
+        binary = struct.unpack(">I", digest[pos:pos + 4])[0] & 0x7FFFFFFF
+        if f"{binary % 1000000:06d}" == clean:
+            return True
+    return False
+
+
+def find_user_record(cfg: dict, username: str) -> dict | None:
+    uname = username.strip()
+    if secrets.compare_digest(uname, cfg.get("username", "")):
+        return {
+            "username": cfg["username"],
+            "password_hash": cfg["password_hash"],
+            "role": "admin",
+            "totp_secret": cfg.get("totp_secret", ""),
+            "permissions": {},
+        }
+    for u in cfg.get("users", []):
+        if secrets.compare_digest(uname, u.get("username", "")):
+            return u
+    return None
 
 @app.post("/api/auth/login")
 def auth_login(payload: LoginRequest, request: Request, response: Response):
@@ -207,22 +272,39 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
         log_audit("LOCKOUT", client_ip, "Too many failed login attempts")
         raise HTTPException(status_code=429, detail="Too many failed logins. Try again in 15 minutes.")
 
-    valid_user = secrets.compare_digest(payload.username.strip(), cfg["username"])
+    user_rec = find_user_record(cfg, payload.username)
     try:
-        valid_pass = ph.verify(cfg["password_hash"], payload.password)
+        valid_pass = bool(user_rec) and ph.verify(user_rec["password_hash"], payload.password)
     except VerifyMismatchError:
         valid_pass = False
 
-    if not (valid_user and valid_pass):
+    if not valid_pass:
         attempts.append(now)
         FAILED_LOGINS[client_ip] = attempts
         log_audit("LOGIN_FAILED", client_ip, f"User={payload.username.strip()}")
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
+    if user_rec.get("totp_secret"):
+        if not payload.totp_code.strip():
+            raise HTTPException(status_code=401, detail="2FA_REQUIRED")
+        if not verify_totp_code(user_rec["totp_secret"], payload.totp_code):
+            log_audit("2FA_FAILED", client_ip, f"User={user_rec['username']}")
+            raise HTTPException(status_code=401, detail="Invalid 6-digit 2FA code")
+
+
     FAILED_LOGINS.pop(client_ip, None)
     token = secrets.token_urlsafe(48)
     csrf = secrets.token_urlsafe(32)
-    SESSIONS[token] = {"username": cfg["username"], "csrf": csrf, "last_seen": now}
+    ua = (request.headers.get("User-Agent") or "Unknown Device")[:80]
+    SESSIONS[token] = {
+        "username": user_rec["username"],
+        "role": user_rec.get("role", "admin"),
+        "csrf": csrf,
+        "last_seen": now,
+        "ip": client_ip,
+        "user_agent": ua,
+        "created_at": now,
+    }
 
     response.set_cookie(
         key="__Host-session",
@@ -232,7 +314,7 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
         samesite="strict",
         path="/",
     )
-    log_audit("LOGIN_OK", client_ip, f"User={cfg['username']}")
+    log_audit("LOGIN_OK", client_ip, f"User={user_rec['username']}")
     return {"status": "ok", "csrf_token": csrf}
 
 
@@ -249,6 +331,8 @@ def auth_logout(
 
 @app.post("/api/admin/shares")
 def update_shares(shares: List[ShareItem], session: dict = Depends(require_auth)):
+    if session.get("role", "admin") != "admin":
+        raise HTTPException(status_code=403, detail="Only administrators can add storage drives")
     cfg = load_config()
     cfg["shares"] = validate_shares(shares)
     save_config(cfg)
@@ -264,6 +348,167 @@ class CreateShareLinkRequest(BaseModel):
     expires_minutes: int = 60
     pin: str = ""
 
+def _read_memory_stats() -> tuple[int, int]:
+    """Return (total_bytes, used_bytes) cross-platform without external libraries."""
+    if sys.platform.startswith("linux"):
+        info = {}
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            k, _, v = line.partition(":")
+            info[k.strip()] = int(v.strip().split()[0]) * 1024
+        total = info.get("MemTotal", 0)
+        avail = info.get("MemAvailable", info.get("MemFree", 0))
+        return total, max(0, total - avail)
+    if os.name == "nt":
+        import ctypes
+
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        mem = MEMORYSTATUSEX(dwLength=ctypes.sizeof(MEMORYSTATUSEX))
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem))
+        return int(mem.ullTotalPhys), int(mem.ullTotalPhys - mem.ullAvailPhys)
+    return 0, 0
+
+class CreateUserRequest(BaseModel):
+    username: str
+    password: str
+    permissions: Dict[str, str] = {}
+
+
+class TotpVerifyRequest(BaseModel):
+    secret: str
+    code: str
+
+
+@app.get("/api/admin/users")
+def list_users(session: dict = Depends(require_auth)):
+    if session.get("role", "admin") != "admin":
+        raise HTTPException(status_code=403, detail="Admin role required")
+    cfg = load_config()
+    users = [
+        {
+            "username": u["username"],
+            "role": u.get("role", "user"),
+            "permissions": u.get("permissions", {}),
+            "has_2fa": bool(u.get("totp_secret")),
+        }
+        for u in cfg.get("users", [])
+    ]
+    return {
+        "admin": cfg.get("username"),
+        "admin_2fa": bool(cfg.get("totp_secret")),
+        "users": users,
+    }
+
+
+@app.post("/api/admin/users")
+def create_user(payload: CreateUserRequest, session: dict = Depends(require_auth)):
+    if session.get("role", "admin") != "admin":
+        raise HTTPException(status_code=403, detail="Admin role required")
+    uname = payload.username.strip()
+    if len(uname) < 3 or len(payload.password) < 14:
+        raise HTTPException(status_code=400, detail="Username >= 3 chars and password >= 14 chars required")
+    cfg = load_config()
+    if find_user_record(cfg, uname):
+        raise HTTPException(status_code=409, detail="Username already exists")
+
+    cfg.setdefault("users", []).append({
+        "username": uname,
+        "password_hash": ph.hash(payload.password),
+        "role": "user",
+        "permissions": payload.permissions,
+        "totp_secret": "",
+    })
+    save_config(cfg)
+    log_audit("USER_CREATED", "-", f"User={uname}")
+    return {"status": "created"}
+
+
+@app.delete("/api/admin/users/{username}")
+def delete_user(username: str, session: dict = Depends(require_auth)):
+    if session.get("role", "admin") != "admin":
+        raise HTTPException(status_code=403, detail="Administrator role required")
+    cfg = load_config()
+    cfg["users"] = [u for u in cfg.get("users", []) if u.get("username") != username]
+    save_config(cfg)
+    log_audit("USER_DELETED", "-", f"User={username}")
+    return {"status": "deleted"}
+
+
+@app.post("/api/auth/2fa/setup")
+def setup_2fa(session: dict = Depends(require_auth)):
+    secret = generate_totp_secret()
+    uname = session["username"]
+    otpauth_uri = f"otpauth://totp/DolphinNAS:{uname}?secret={secret}&issuer=DolphinNAS"
+    return {"secret": secret, "otpauth_uri": otpauth_uri}
+
+
+@app.post("/api/auth/2fa/enable")
+def enable_2fa(payload: TotpVerifyRequest, session: dict = Depends(require_auth)):
+    if not verify_totp_code(payload.secret, payload.code):
+        raise HTTPException(status_code=400, detail="Invalid 6-digit authenticator code")
+    cfg = load_config()
+    uname = session["username"]
+    if uname == cfg.get("username"):
+        cfg["totp_secret"] = payload.secret
+    else:
+        for u in cfg.get("users", []):
+            if u.get("username") == uname:
+                u["totp_secret"] = payload.secret
+    save_config(cfg)
+    log_audit("2FA_ENABLED", "-", f"User={uname}")
+    return {"status": "enabled"}
+
+
+@app.post("/api/auth/2fa/disable")
+def disable_2fa(session: dict = Depends(require_auth)):
+    cfg = load_config()
+    uname = session["username"]
+    if uname == cfg.get("username"):
+        cfg["totp_secret"] = ""
+    else:
+        for u in cfg.get("users", []):
+            if u.get("username") == uname:
+                u["totp_secret"] = ""
+    save_config(cfg)
+    log_audit("2FA_DISABLED", "-", f"User={uname}")
+    return {"status": "disabled"}
+
+@app.get("/api/admin/telemetry")
+def get_system_telemetry(request: Request, session: dict = Depends(require_auth)):
+    dns_names = get_local_dns_names()
+    mdns_host = next((d for d in dns_names if d.endswith(".local")), "localhost")
+    port = request.url.port or 8443
+    ips = get_local_ips()
+    mem_total, mem_used = _read_memory_stats()
+
+    try:
+        load_1m = round(os.getloadavg()[0], 2)
+    except (AttributeError, OSError):
+        load_1m = None
+
+    return {
+        "hostname": platform.node(),
+        "os": f"{platform.system()} {platform.release()}",
+        "cpu_count": os.cpu_count() or 1,
+        "load_1m": load_1m,
+        "mem_total": mem_total,
+        "mem_used": mem_used,
+        "uptime_seconds": int(time.time() - SERVER_START_TIME),
+        "mdns_url": f"https://{mdns_host}:{port}",
+        "webdav_url": f"https://{mdns_host}:{port}/webdav/",
+        "lan_ips": ips,
+    }
 
 @app.get("/api/admin/audit")
 def get_audit_logs(session: dict = Depends(require_auth)):
@@ -272,6 +517,38 @@ def get_audit_logs(session: dict = Depends(require_auth)):
     lines = AUDIT_LOG_PATH.read_text(encoding="utf-8").splitlines()[-150:]
     lines.reverse()
     return {"lines": lines}
+
+
+@app.get("/api/admin/sessions")
+def list_active_sessions(request: Request, session: dict = Depends(require_auth)):
+    current_sid = request.cookies.get("__Host-session", "")
+    now = time.time()
+    out = []
+    for sid, data in list(SESSIONS.items()):
+        if now - data.get("last_seen", 0) > SESSION_TTL:
+            SESSIONS.pop(sid, None)
+            continue
+        out.append({
+            "id": sid[:10],
+            "username": data.get("username", "admin"),
+            "ip": data.get("ip", "-"),
+            "user_agent": data.get("user_agent", "Unknown"),
+            "created_at": data.get("created_at", now),
+            "is_current": sid == current_sid,
+        })
+    return {"sessions": out}
+
+
+@app.delete("/api/admin/sessions/{sid_prefix}")
+def revoke_session(sid_prefix: str, session: dict = Depends(require_auth)):
+    removed = 0
+    for sid in list(SESSIONS.keys()):
+        if sid.startswith(sid_prefix):
+            SESSIONS.pop(sid, None)
+            removed += 1
+    if not removed:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"status": "revoked"}
 
 
 @app.post("/api/shares/create")
@@ -286,47 +563,105 @@ def create_share_link(
         raise HTTPException(status_code=404, detail="Unknown storage share")
 
     target = safe_resolve_path(share_map[payload.share], payload.path)
-    if not target.is_file():
-        raise HTTPException(status_code=400, detail="Only individual files can be shared via link")
+    if not target.exists():
+        raise HTTPException(status_code=404, detail="Target not found")
 
-    minutes = max(5, min(payload.expires_minutes, 10080))  # 5 mins to 7 days
+    is_dropbox = target.is_dir()
+    minutes = max(5, min(payload.expires_minutes, 10080))
     link_id = secrets.token_urlsafe(18)
     pin_clean = payload.pin.strip()
 
-    SHARE_LINKS[link_id] = {
-        "file_path": str(target),
-        "filename": target.name,
+    links = load_links()
+    links[link_id] = {
+        "kind": "dropbox" if is_dropbox else "file",
+        "target_path": str(target),
+        "name": target.name,
         "expires_at": time.time() + (minutes * 60),
         "pin_hash": ph.hash(pin_clean) if pin_clean else None,
     }
+    save_links(links)
+
     client_ip = request.client.host if request.client else "-"
-    log_audit("SHARE_CREATED", client_ip, f"{target.name} ({minutes}m, pin={bool(pin_clean)})")
-    return {"link_id": link_id, "url": f"/s/{link_id}", "expires_minutes": minutes}
+    route_prefix = "/drop/" if is_dropbox else "/s/"
+    log_audit("SHARE_CREATED", client_ip, f"{target.name} (dropbox={is_dropbox}, {minutes}m)")
+    return {"link_id": link_id, "url": f"{route_prefix}{link_id}", "is_dropbox": is_dropbox}
 
 
-@app.get("/s/{link_id}")
-def access_shared_file(link_id: str, request: Request, pin: str = ""):
-    entry = SHARE_LINKS.get(link_id)
-    if not entry or time.time() > entry["expires_at"]:
-        SHARE_LINKS.pop(link_id, None)
-        raise HTTPException(status_code=410, detail="This share link has expired or does not exist")
-
-    if entry["pin_hash"]:
+def _verify_link_entry(link_id: str, pin: str = "") -> dict:
+    links = load_links()
+    entry = links.get(link_id)
+    if not entry:
+        raise HTTPException(status_code=410, detail="This link has expired or does not exist")
+    if entry.get("pin_hash"):
         if not pin:
-            raise HTTPException(status_code=401, detail="PIN required (?pin=YOUR_PIN)")
+            raise HTTPException(status_code=401, detail="PIN required")
         try:
             ph.verify(entry["pin_hash"], pin)
         except VerifyMismatchError:
             raise HTTPException(status_code=403, detail="Invalid PIN")
+    return entry
 
-    target = Path(entry["file_path"])
+
+@app.get("/s/{link_id}")
+def access_shared_file(link_id: str, request: Request, pin: str = ""):
+    entry = _verify_link_entry(link_id, pin)
+    if entry.get("kind") != "file":
+        raise HTTPException(status_code=400, detail="Not a file download link")
+    target = Path(entry["target_path"])
     if not target.is_file():
         raise HTTPException(status_code=404, detail="Shared file no longer exists")
-
     client_ip = request.client.host if request.client else "-"
-    log_audit("SHARE_DOWNLOAD", client_ip, entry["filename"])
-    return FileResponse(path=target, filename=entry["filename"])
+    log_audit("SHARE_DOWNLOAD", client_ip, entry["name"])
+    return FileResponse(path=target, filename=entry["name"])
 
+
+@app.get("/drop/{link_id}", response_class=HTMLResponse)
+def dropbox_page(link_id: str, pin: str = ""):
+    entry = _verify_link_entry(link_id, pin)
+    if entry.get("kind") != "dropbox":
+        raise HTTPException(status_code=400, detail="Not an upload drop-box link")
+    safe_folder = entry["name"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    safe_pin = pin.replace('"', "&quot;")
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Drop-Box: {safe_folder}</title>
+<style>body{{background:#1b1e20;color:#eff0f1;font-family:sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;margin:0}}
+.box{{background:#232629;border:1px solid #31363b;border-radius:8px;padding:24px;width:400px}}
+h2{{color:#3daee9;margin-top:0}}button{{background:#3daee9;color:#111;border:none;padding:10px 16px;border-radius:4px;font-weight:bold;cursor:pointer;margin-top:12px}}</style>
+</head><body><div class="box"><h2>Upload to: {safe_folder}</h2>
+<p>Select files to send directly into this folder:</p>
+<form method="post" enctype="multipart/form-data">
+<input type="hidden" name="pin" value="{safe_pin}">
+<input type="file" name="files" multiple required><br>
+<button type="submit">Upload Files</button></form></div></body></html>"""
+
+
+@app.post("/drop/{link_id}", response_class=HTMLResponse)
+async def dropbox_upload(
+    link_id: str,
+    request: Request,
+    pin: str = Form(""),
+    files: List[UploadFile] = File(...),
+):
+    entry = _verify_link_entry(link_id, pin)
+    if entry.get("kind") != "dropbox":
+        raise HTTPException(status_code=400, detail="Not an upload drop-box link")
+    dest_dir = Path(entry["target_path"])
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    saved = 0
+    for f in files:
+        if not f.filename:
+            continue
+        safe_name = Path(f.filename).name
+        dest_file = (dest_dir / safe_name).resolve()
+        if not dest_file.is_relative_to(dest_dir.resolve()):
+            continue
+        with dest_file.open("wb") as out:
+            while chunk := await f.read(1024 * 1024):
+                out.write(chunk)
+        saved += 1
+    client_ip = request.client.host if request.client else "-"
+    log_audit("DROPBOX_UPLOAD", client_ip, f"{saved} file(s) -> {entry['name']}")
+    return f"<html><body style='background:#1b1e20;color:#eff0f1;font-family:sans-serif;padding:40px'><h2>Uploaded {saved} file(s) to {entry['name']}!</h2><p>You may close this window.</p></body></html>"
 
 
 @app.get("/")

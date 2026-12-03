@@ -4,11 +4,12 @@ pkgrel=1
 pkgdesc="Cross-platform HTTPS self-hosted NAS with KDE Dolphin UI"
 arch=('x86_64')
 license=('GPL3')
-depends=('glibc')
+depends=('glibc' 'avahi' 'nss-mdns')
 options=('!debug')
 
 package() {
   install -dm755 "$pkgdir/opt/dolphin-nas" "$pkgdir/usr/bin"
   cp -r "$startdir/../dist/DolphinNAS/"* "$pkgdir/opt/dolphin-nas/"
   ln -s "/opt/dolphin-nas/DolphinNAS" "$pkgdir/usr/bin/dolphin-nas"
+
 }

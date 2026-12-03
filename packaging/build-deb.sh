@@ -12,6 +12,7 @@ Version: ${VER}
 Section: net
 Priority: optional
 Architecture: amd64
+Depends: libc6, avahi-daemon, libnss-mdns
 Maintainer: SecureCurtain
 Description: Cross-platform HTTPS self-hosted NAS with KDE Dolphin UI
 EOF

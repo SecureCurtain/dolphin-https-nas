@@ -92,19 +92,31 @@ $("auth-form").addEventListener("submit", async (e) => {
       });
       isSetupMode = false;
     }
-    const loginRes = await apiFetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
+         const loginRes = await apiFetch("/api/auth/login", {
+       method: "POST",
+       headers: { "Content-Type": "application/json" },
+       body: JSON.stringify({
+         username,
+         password,
+         totp_code: document.getElementById("login-totp").value.trim(),
+       }),
+     });
+
     csrfToken = loginRes.csrf_token;
     $("auth-pass").value = "";
     const status = await apiFetch("/api/auth/status");
     shares = status.shares || [];
     enterApp();
-  } catch (err) {
+    } catch (err) {
+    if (err.message === "2FA_REQUIRED") {
+      document.getElementById("login-2fa-wrap").classList.remove("hidden");
+      document.getElementById("login-totp").focus();
+      showAuthError("Enter your 6-digit authenticator code.");
+      return;
+    }
     showAuthError(err.message);
   }
+
 });
 function enterApp() {
   $("auth-modal").classList.add("hidden");
@@ -364,17 +376,13 @@ $("context-menu").addEventListener("click", async (e) => {
   } else if (action === "download") {
     const q = new URLSearchParams({ share: currentShare, path: rel });
     window.location.href = `/api/files/download?${q.toString()}`;
-      } else if (action === "share") {
-    if (selectedItem.is_dir) {
-      alert("Only individual files can be shared via link.");
-      return;
-    }
-    openShareLinkModal(selectedItem.name, rel);
-      } else if (action === "checksum") {
+         } else if (action === "share") {
+    openShareLinkModal(selectedItem.name, rel, selectedItem.is_dir);
+  } else if (action === "checksum") {
     if (selectedItem.is_dir) {
       alert("Checksums can only be calculated for individual files.");
       return;
-    }
+  }
     verifyFileChecksum(rel);
 
   } else if (action === "versions") {
@@ -863,14 +871,16 @@ $("empty-trash-btn").addEventListener("click", async () => {
 /* Expiring PIN-Protected Share Links */
 let shareTargetPath = "";
 
-function openShareLinkModal(filename, relPath) {
+function openShareLinkModal(filename, relPath, isDir) {
   shareTargetPath = relPath;
-  $("share-link-title").textContent = `Share: ${filename}`;
-  $("share-pin").value = "";
-  $("share-url-output").value = "";
-  $("share-result-box").classList.add("hidden");
-  $("share-link-modal").classList.remove("hidden");
+  document.getElementById("share-link-title").textContent =
+    (isDir ? "Create Upload Drop-Box: " : "Create Download Link: ") + filename;
+  document.getElementById("share-pin").value = "";
+  document.getElementById("share-url-output").value = "";
+  document.getElementById("share-result-box").classList.add("hidden");
+  document.getElementById("share-link-modal").classList.remove("hidden");
 }
+
 
 $("close-share-link-btn").addEventListener("click", () => {
   $("share-link-modal").classList.add("hidden");
@@ -1316,6 +1326,161 @@ document.getElementById("create-backup-btn").addEventListener("click", async () 
   });
   document.getElementById("bk-name").value = "";
   renderBackupJobs();
+});
+
+/* System Telemetry & Zero-Config .local Access */
+function formatUptime(sec) {
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return (d ? d + "d " : "") + h + "h " + m + "m";
+}
+
+async function renderActiveSessions() {
+  const list = document.getElementById("sessions-list");
+  const data = await apiFetch("/api/admin/sessions");
+  const sessions = data.sessions || [];
+  list.innerHTML = "";
+  sessions.forEach((s) => {
+    const row = document.createElement("div");
+    row.className = "share-row";
+    const info = document.createElement("span");
+    info.textContent = s.username + " @ " + s.ip + " — " + s.user_agent + (s.is_current ? " (This Device)" : "");
+    row.appendChild(info);
+
+    if (!s.is_current) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-danger";
+      btn.textContent = "Revoke";
+      btn.onclick = async () => {
+        await apiFetch("/api/admin/sessions/" + s.id, { method: "DELETE" });
+        renderActiveSessions();
+      };
+      row.appendChild(btn);
+    }
+    list.appendChild(row);
+  });
+}
+
+document.getElementById("btn-system").addEventListener("click", async () => {
+  const body = document.getElementById("telemetry-body");
+  body.innerHTML = "<p class='muted'>Reading host telemetry...</p>";
+  document.getElementById("system-modal").classList.remove("hidden");
+
+  try {
+    const t = await apiFetch("/api/admin/telemetry");
+    const ramText = t.mem_total
+      ? formatBytes(t.mem_used) + " / " + formatBytes(t.mem_total) + " (" + Math.round((t.mem_used / t.mem_total) * 100) + "%)"
+      : "N/A";
+    const cpuText = t.cpu_count + " cores" + (t.load_1m !== null ? " (1m load: " + t.load_1m + ")" : "");
+
+    const cards = [
+      { title: "Zero-Config Browser URL (.local)", val: t.mdns_url },
+      { title: "Native WebDAV Mount URL", val: t.webdav_url },
+      { title: "Active LAN IP Addresses", val: (t.lan_ips || []).join(", ") },
+      { title: "Host & Operating System", val: t.hostname + " (" + t.os + ")" },
+      { title: "CPU & Load", val: cpuText },
+      { title: "Memory (RAM)", val: ramText },
+      { title: "NAS Uptime", val: formatUptime(t.uptime_seconds) },
+    ];
+
+    body.innerHTML = "";
+    cards.forEach((c) => {
+      const card = document.createElement("div");
+      card.className = "tele-card";
+      const h4 = document.createElement("h4");
+      h4.textContent = c.title;
+      const p = document.createElement("p");
+      p.textContent = c.val;
+      card.append(h4, p);
+      body.appendChild(card);
+    });
+        await renderActiveSessions();
+  } catch (err) {
+    body.innerHTML = "<p class='error-text'>" + err.message + "</p>";
+  }
+});
+
+document.getElementById("close-system-btn").addEventListener("click", () => {
+  document.getElementById("system-modal").classList.add("hidden");
+});
+/* Users & TOTP 2FA Management */
+async function renderUsersModal() {
+  const list = document.getElementById("users-list");
+  list.innerHTML = "";
+  try {
+    const data = await apiFetch("/api/admin/users");
+    (data.users || []).forEach((u) => {
+      const row = document.createElement("div");
+      row.className = "share-row";
+      const info = document.createElement("span");
+      info.textContent = u.username + " (" + Object.values(u.permissions || {}).join(", ") + ")";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-danger";
+      btn.textContent = "Remove";
+      btn.onclick = async () => {
+        await apiFetch("/api/admin/users/" + encodeURIComponent(u.username), { method: "DELETE" });
+        renderUsersModal();
+      };
+      row.append(info, btn);
+      list.appendChild(row);
+    });
+  } catch (err) {
+    list.innerHTML = "<p class='muted'>" + err.message + "</p>";
+  }
+}
+
+document.getElementById("btn-users").addEventListener("click", () => {
+  document.getElementById("totp-setup-box").classList.add("hidden");
+  renderUsersModal();
+  document.getElementById("users-modal").classList.remove("hidden");
+});
+
+document.getElementById("close-users-btn").addEventListener("click", () => {
+  document.getElementById("users-modal").classList.add("hidden");
+});
+
+document.getElementById("setup-2fa-btn").addEventListener("click", async () => {
+  const res = await apiFetch("/api/auth/2fa/setup", { method: "POST" });
+  document.getElementById("totp-secret-display").value = res.secret;
+  document.getElementById("totp-setup-box").classList.remove("hidden");
+});
+
+document.getElementById("enable-2fa-btn").addEventListener("click", async () => {
+  const secret = document.getElementById("totp-secret-display").value.trim();
+  const code = document.getElementById("totp-verify-code").value.trim();
+  await apiFetch("/api/auth/2fa/enable", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ secret, code }),
+  });
+  alert("2FA enabled! Keep your authenticator app handy for your next login.");
+  document.getElementById("totp-setup-box").classList.add("hidden");
+});
+
+document.getElementById("disable-2fa-btn").addEventListener("click", async () => {
+  if (!confirm("Disable Two-Factor Authentication on your account?")) return;
+  await apiFetch("/api/auth/2fa/disable", { method: "POST" });
+  alert("2FA disabled.");
+});
+
+document.getElementById("create-user-btn").addEventListener("click", async () => {
+  const username = document.getElementById("new-user-name").value.trim();
+  const password = document.getElementById("new-user-pass").value;
+  const level = document.getElementById("new-user-perm").value;
+  const permissions = {};
+  shares.forEach((s) => { permissions[s.id] = level; });
+
+  await apiFetch("/api/admin/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password, permissions }),
+  });
+  document.getElementById("new-user-name").value = "";
+  document.getElementById("new-user-pass").value = "";
+  renderUsersModal();
 });
 
 initAuth();
