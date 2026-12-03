@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -e
-PKG_DIR="build/dolphin-nas_1.5.0_amd64"
+VER="${APP_VERSION:-1.6.0}"
+PKG_DIR="build/dolphin-nas_${VER}_amd64"
 mkdir -p "$PKG_DIR/DEBIAN" "$PKG_DIR/opt/dolphin-nas" "$PKG_DIR/usr/bin" dist
 cp -r dist/DolphinNAS/* "$PKG_DIR/opt/dolphin-nas/"
 ln -sf /opt/dolphin-nas/DolphinNAS "$PKG_DIR/usr/bin/dolphin-nas"
 
-cat << 'EOF' > "$PKG_DIR/DEBIAN/control"
+cat << EOF > "$PKG_DIR/DEBIAN/control"
 Package: dolphin-nas
-Version: 1.5.0
+Version: ${VER}
 Section: net
 Priority: optional
 Architecture: amd64
@@ -15,4 +16,4 @@ Maintainer: SecureCurtain
 Description: Cross-platform HTTPS self-hosted NAS with KDE Dolphin UI
 EOF
 
-dpkg-deb --build "$PKG_DIR" "dist/dolphin-nas_1.5.0_amd64.deb"
+dpkg-deb --build "$PKG_DIR" "dist/dolphin-nas_${VER}_amd64.deb"

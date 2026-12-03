@@ -1,10 +1,15 @@
+#define MyAppVersion GetEnv("APP_VERSION")
+#if MyAppVersion == ""
+  #define MyAppVersion "1.6.0"
+#endif
+
 [Setup]
 AppName=Dolphin HTTPS NAS
-AppVersion=1.5.0
+AppVersion={#MyAppVersion}
 DefaultDirName={autopf}\DolphinNAS
 DefaultGroupName=Dolphin HTTPS NAS
 OutputDir=..\dist
-OutputBaseFilename=DolphinNAS-1.5.0-Windows-Setup
+OutputBaseFilename=DolphinNAS-{#MyAppVersion}-Windows-Setup
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=admin
