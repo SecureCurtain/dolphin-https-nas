@@ -221,9 +221,20 @@ function renderFiles() {
       renderFiles();
     });
 
-    const icon = document.createElement("div");
-    icon.className = "file-icon";
-    icon.textContent = item.is_dir ? "📁" : "📄";
+ const ext = item.name.includes(".") ? item.name.split(".").pop().toLowerCase() : "";
+ const isPhoto = !item.is_dir && ["png", "jpg", "jpeg", "gif", "webp"].includes(ext);
+ let icon;
+ if (isPhoto) {
+   icon = document.createElement("img");
+   icon.className = "file-thumb";
+   icon.loading = "lazy";
+   const tq = new URLSearchParams({ share: currentShare, path: joinPath(currentPath, item.name) });
+   icon.src = "/api/files/stream?" + tq.toString();
+ } else {
+   icon = document.createElement("div");
+   icon.className = "file-icon";
+   icon.textContent = item.is_dir ? "📁" : "📄";
+ }
 
     const name = document.createElement("div");
     name.className = "file-name";
@@ -320,6 +331,10 @@ function openItem(item) {
   const ext = item.name.includes(".") ? item.name.split(".").pop().toLowerCase() : "";
   if (VIDEO_EXTS.has(ext) || AUDIO_EXTS.has(ext)) {
     openMediaPlayer(item.name, fullRel, VIDEO_EXTS.has(ext));
+  } else if (ext === "pdf") {
+    openPdfViewer(item.name, fullRel);
+  } else if (ext === "md") {
+    openMarkdownViewer(item.name, fullRel);
   } else if (TEXT_EXTS.has(ext)) {
     openTextEditor(item.name, fullRel);
   } else {
@@ -327,6 +342,7 @@ function openItem(item) {
     window.location.href = `/api/files/download?${q.toString()}`;
   }
 }
+
 
 function showContextMenu(x, y) {
   const menu = $("context-menu");
@@ -354,6 +370,13 @@ $("context-menu").addEventListener("click", async (e) => {
       return;
     }
     openShareLinkModal(selectedItem.name, rel);
+      } else if (action === "checksum") {
+    if (selectedItem.is_dir) {
+      alert("Checksums can only be calculated for individual files.");
+      return;
+    }
+    verifyFileChecksum(rel);
+
 
   } else if (action === "rename") {
     const nextName = prompt("Rename to:", selectedItem.name);
@@ -557,26 +580,67 @@ $("btn-logout").addEventListener("click", async () => {
   initAuth();
 });
 
-/* Media Streaming Player */
+/* Media Streaming Player + Continuous Audio Playlist */
+let audioQueue = [];
+let audioIndex = 0;
+
 function openMediaPlayer(name, relPath, isVideo) {
-  const stage = $("media-stage");
+  const stage = document.getElementById("media-stage");
+  const bar = document.getElementById("playlist-bar");
   stage.innerHTML = "";
-  $("media-title").textContent = name;
+  document.getElementById("media-title").textContent = name;
 
   const q = new URLSearchParams({ share: currentShare, path: relPath });
   const mediaEl = document.createElement(isVideo ? "video" : "audio");
   mediaEl.controls = true;
   mediaEl.autoplay = true;
-  mediaEl.src = `/api/files/stream?${q.toString()}`;
-
+  mediaEl.src = "/api/files/stream?" + q.toString();
   stage.appendChild(mediaEl);
-  $("media-modal").classList.remove("hidden");
+
+  if (!isVideo) {
+    audioQueue = currentItems.filter((it) => {
+      const e = it.name.includes(".") ? it.name.split(".").pop().toLowerCase() : "";
+      return !it.is_dir && AUDIO_EXTS.has(e);
+    });
+    audioIndex = Math.max(0, audioQueue.findIndex((it) => it.name === name));
+    document.getElementById("playlist-status").textContent =
+      "Track " + (audioIndex + 1) + " of " + audioQueue.length;
+    bar.classList.remove("hidden");
+
+    mediaEl.addEventListener("ended", () => {
+      if (audioIndex + 1 < audioQueue.length) {
+        const next = audioQueue[audioIndex + 1];
+        openMediaPlayer(next.name, joinPath(currentPath, next.name), false);
+      }
+    });
+  } else {
+    bar.classList.add("hidden");
+  }
+
+  document.getElementById("media-modal").classList.remove("hidden");
 }
 
-$("close-media-btn").addEventListener("click", () => {
-  $("media-stage").innerHTML = "";
-  $("media-modal").classList.add("hidden");
+document.getElementById("prev-track-btn").addEventListener("click", () => {
+  if (audioQueue.length > 0 && audioIndex > 0) {
+    const prev = audioQueue[audioIndex - 1];
+    openMediaPlayer(prev.name, joinPath(currentPath, prev.name), false);
+  }
 });
+
+document.getElementById("next-track-btn").addEventListener("click", () => {
+  if (audioQueue.length > 0 && audioIndex + 1 < audioQueue.length) {
+    const next = audioQueue[audioIndex + 1];
+    openMediaPlayer(next.name, joinPath(currentPath, next.name), false);
+  }
+});
+
+document.getElementById("close-media-btn").addEventListener("click", () => {
+  document.getElementById("media-stage").innerHTML = "";
+  document.getElementById("playlist-bar").classList.add("hidden");
+  document.getElementById("media-modal").classList.add("hidden");
+});
+
+
 
 /* In-Browser Text & Code Editor */
 let editingFilePath = "";
@@ -1025,5 +1089,105 @@ document.addEventListener("keydown", async (e) => {
     navigateTo(currentShare, currentPath, false);
   }
 });
+
+/* In-Browser PDF & Markdown Viewer + Checksum Verifier */
+function openPdfViewer(name, relPath) {
+  document.getElementById("doc-title").textContent = name;
+  document.getElementById("doc-edit-raw-btn").classList.add("hidden");
+  const stage = document.getElementById("doc-stage");
+  stage.innerHTML = "";
+  const q = new URLSearchParams({ share: currentShare, path: relPath });
+  const iframe = document.createElement("iframe");
+  iframe.src = "/api/files/stream?" + q.toString();
+  stage.appendChild(iframe);
+  document.getElementById("doc-modal").classList.remove("hidden");
+}
+
+function renderSafeMarkdown(mdText) {
+  const esc = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const lines = mdText.replaceAll("\(\r\)", "").split("\n");
+  let html = "";
+  let inCode = false;
+  let inList = false;
+
+  for (const raw of lines) {
+    if (raw.trim().startsWith("```")) {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += inCode ? "</code></pre>" : "<pre><code>";
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) {
+      html += esc(raw) + "\n";
+      continue;
+    }
+    const line = esc(raw);
+    if (line.startsWith("### ")) {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += "<h3>" + line.slice(4) + "</h3>";
+    } else if (line.startsWith("## ")) {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += "<h2>" + line.slice(3) + "</h2>";
+    } else if (line.startsWith("# ")) {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += "<h1>" + line.slice(2) + "</h1>";
+    } else if (line.trim().startsWith("- ") || line.trim().startsWith("* ")) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      html += "<li>" + line.trim().slice(2) + "</li>";
+    } else if (!line.trim()) {
+      if (inList) { html += "</ul>"; inList = false; }
+    } else {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += "<p>" + line + "</p>";
+    }
+  }
+  if (inList) html += "</ul>";
+  if (inCode) html += "</code></pre>";
+  return html;
+}
+
+async function openMarkdownViewer(name, relPath) {
+  try {
+    const q = new URLSearchParams({ share: currentShare, path: relPath });
+    const data = await apiFetch("/api/files/content?" + q.toString());
+    document.getElementById("doc-title").textContent = data.name;
+    const stage = document.getElementById("doc-stage");
+    stage.innerHTML = '<div class="md-body">' + renderSafeMarkdown(data.content) + "</div>";
+
+    const editBtn = document.getElementById("doc-edit-raw-btn");
+    editBtn.classList.remove("hidden");
+    editBtn.onclick = () => {
+      document.getElementById("doc-modal").classList.add("hidden");
+      openTextEditor(name, relPath);
+    };
+    document.getElementById("doc-modal").classList.remove("hidden");
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+document.getElementById("close-doc-btn").addEventListener("click", () => {
+  document.getElementById("doc-stage").innerHTML = "";
+  document.getElementById("doc-modal").classList.add("hidden");
+});
+
+async function verifyFileChecksum(relPath) {
+  const meta = document.getElementById("meta-list");
+  let box = document.getElementById("active-hash-box");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "active-hash-box";
+    box.className = "hash-box";
+    meta.appendChild(box);
+  }
+  box.textContent = "Calculating SHA-256 & MD5...";
+  try {
+    const q = new URLSearchParams({ share: currentShare, path: relPath });
+    const res = await apiFetch("/api/files/checksum?" + q.toString());
+    box.innerHTML = "<strong>SHA-256:</strong><br>" + res.sha256 + "<br><br><strong>MD5:</strong><br>" + res.md5;
+  } catch (err) {
+    box.textContent = "Error: " + err.message;
+  }
+}
 
 initAuth();

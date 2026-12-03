@@ -625,3 +625,94 @@ button:disabled {
 .details-list .item-check {
   position: static;
 }
+
+/* PDF & Markdown Document Viewer + Checksum Box */
+.doc-stage {
+  background: #1b1e20;
+  border: 1px solid #31363b;
+  border-radius: 4px;
+  height: 70vh;
+  overflow-y: auto;
+}
+
+.doc-stage iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+.md-body {
+  padding: 20px 24px;
+  line-height: 1.65;
+  color: #eff0f1;
+  user-select: text;
+}
+
+.md-body h1,
+.md-body h2,
+.md-body h3 {
+  color: #3daee9;
+  margin: 16px 0 8px;
+}
+
+.md-body p {
+  margin-bottom: 10px;
+}
+
+.md-body ul {
+  margin: 8px 0 12px 24px;
+}
+
+.md-body code {
+  background: #232629;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.md-body pre {
+  background: #232629;
+  border: 1px solid #31363b;
+  padding: 12px;
+  border-radius: 4px;
+  overflow-x: auto;
+  margin: 10px 0;
+}
+
+.hash-box {
+  margin-top: 12px;
+  padding: 8px;
+  background: #1b1e20;
+  border: 1px solid #31363b;
+  border-radius: 4px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.72rem;
+  word-break: break-all;
+  user-select: text;
+}
+
+/* Photo Thumbnails in Icons Grid & Audio Playlist Bar */
+.icons-grid .file-thumb {
+  width: 64px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid #31363b;
+  margin-bottom: 6px;
+}
+
+.details-list .file-thumb {
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  border-radius: 3px;
+}
+
+.playlist-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #31363b;
+}

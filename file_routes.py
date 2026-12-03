@@ -4,6 +4,7 @@ import stat as stat_mod
 import zipfile
 import tarfile
 import fnmatch
+import hashlib
 import tempfile
 from starlette.background import BackgroundTask
 from pathlib import Path
@@ -523,3 +524,23 @@ def batch_download_zip(payload: BatchPathsRequest):
         media_type="application/zip",
         background=BackgroundTask(lambda: tmp_path.unlink(missing_ok=True)),
     )
+
+@router.get("/checksum")
+def file_checksum(share: str = Query(...), path: str = Query(...)):
+    """Compute SHA-256 and MD5 checksums for a file in 1 MB streaming chunks."""
+    target = resolve_share_target(share, path)
+    if not target.is_file():
+        raise HTTPException(status_code=400, detail="Checksums only apply to files")
+
+    sha256 = hashlib.sha256()
+    md5 = hashlib.md5()
+    with target.open("rb") as f:
+        while chunk := f.read(CHUNK_SIZE):
+            sha256.update(chunk)
+            md5.update(chunk)
+
+    return {
+        "name": target.name,
+        "sha256": sha256.hexdigest(),
+        "md5": md5.hexdigest(),
+    }
