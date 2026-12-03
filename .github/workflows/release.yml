@@ -57,7 +57,7 @@ jobs:
       - run: |
           export APP_VERSION="${GITHUB_REF_NAME#v}"
           [[ -z "$APP_VERSION" || "$APP_VERSION" == "main" ]] && APP_VERSION="1.6.0"
-          pacman -Syu --noconfirm python python-pip binutils fakeroot sudo debugedit
+          pacman -Syu --noconfirm python python-pip binutils fakeroot sudo debugedit avahi nss-mdns
           useradd -m builder
           chown -R builder:builder .
           su builder -c "python -m venv venv && ./venv/bin/pip install -r requirements.txt pyinstaller"
