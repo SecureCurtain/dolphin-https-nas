@@ -377,6 +377,12 @@ $("context-menu").addEventListener("click", async (e) => {
     }
     verifyFileChecksum(rel);
 
+  } else if (action === "versions") {
+    if (selectedItem.is_dir) {
+      alert("Version history applies to individual files.");
+      return;
+  }
+    openVersionsModal(selectedItem.name, rel);
 
   } else if (action === "rename") {
     const nextName = prompt("Rename to:", selectedItem.name);
@@ -398,6 +404,7 @@ $("context-menu").addEventListener("click", async (e) => {
       body: JSON.stringify({ share: currentShare, path: rel }),
     });
     navigateTo(currentShare, currentPath, false);
+
   } else if (action === "extract") {
     await apiFetch("/api/files/extract", {
       method: "POST",
@@ -1189,6 +1196,127 @@ async function verifyFileChecksum(relPath) {
     box.textContent = "Error: " + err.message;
   }
 }
+
+/* File Version History & Scheduled Backup Jobs */
+async function openVersionsModal(filename, relPath) {
+  document.getElementById("versions-title").textContent = "Versions: " + filename;
+  const list = document.getElementById("versions-list");
+  list.innerHTML = "<p class='muted'>Loading snapshots...</p>";
+  document.getElementById("versions-modal").classList.remove("hidden");
+
+  const q = new URLSearchParams({ share: currentShare, path: relPath });
+  const data = await apiFetch("/api/files/versions?" + q.toString());
+  const snaps = data.versions || [];
+  list.innerHTML = "";
+  if (!snaps.length) {
+    list.innerHTML = "<p class='muted'>No older snapshots saved for this file yet.</p>";
+    return;
+  }
+  snaps.forEach((s) => {
+    const row = document.createElement("div");
+    row.className = "share-row";
+    const info = document.createElement("span");
+    info.textContent = new Date(s.saved_at * 1000).toLocaleString() + " — " + formatBytes(s.size);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-primary";
+    btn.textContent = "Restore This Version";
+    btn.onclick = async () => {
+      await apiFetch("/api/files/versions/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ share: currentShare, path: relPath, version_id: s.version_id }),
+      });
+      document.getElementById("versions-modal").classList.add("hidden");
+      navigateTo(currentShare, currentPath, false);
+    };
+    row.append(info, btn);
+    list.appendChild(row);
+  });
+}
+
+document.getElementById("close-versions-btn").addEventListener("click", () => {
+  document.getElementById("versions-modal").classList.add("hidden");
+});
+
+async function renderBackupJobs() {
+  const list = document.getElementById("backup-jobs-list");
+  const data = await apiFetch("/api/backups");
+  const jobs = data.jobs || [];
+  list.innerHTML = "";
+  if (!jobs.length) {
+    list.innerHTML = "<p class='muted'>No scheduled backup jobs configured yet.</p>";
+    return;
+  }
+  jobs.forEach((j) => {
+    const row = document.createElement("div");
+    row.className = "share-row";
+    const last = j.last_run ? new Date(j.last_run * 1000).toLocaleString() : "Never";
+    const info = document.createElement("span");
+    info.textContent = j.name + " (" + j.src_share + "/" + j.src_path + " -> " + j.dest_share + "/" + j.dest_path + ", every " + j.interval_hours + "h, last: " + last + ")";
+
+    const actions = document.createElement("div");
+    actions.className = "toolbar-group";
+    const runBtn = document.createElement("button");
+    runBtn.type = "button";
+    runBtn.className = "btn-primary";
+    runBtn.textContent = "Run Now";
+    runBtn.onclick = async () => {
+      runBtn.disabled = true;
+      runBtn.textContent = "Running...";
+      const res = await apiFetch("/api/backups/" + j.id + "/run", { method: "POST" });
+      alert("Backup complete! Copied " + res.copied + " new/updated file(s).");
+      renderBackupJobs();
+    };
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn-danger";
+    delBtn.textContent = "Delete";
+    delBtn.onclick = async () => {
+      await apiFetch("/api/backups/" + j.id, { method: "DELETE" });
+      renderBackupJobs();
+    };
+    actions.append(runBtn, delBtn);
+    row.append(info, actions);
+    list.appendChild(row);
+  });
+}
+
+document.getElementById("btn-backups").addEventListener("click", () => {
+  ["bk-src-share", "bk-dest-share"].forEach((id) => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = "";
+    shares.forEach((s) => {
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      opt.textContent = s.name;
+      sel.appendChild(opt);
+    });
+  });
+  renderBackupJobs();
+  document.getElementById("backups-modal").classList.remove("hidden");
+});
+
+document.getElementById("close-backups-btn").addEventListener("click", () => {
+  document.getElementById("backups-modal").classList.add("hidden");
+});
+
+document.getElementById("create-backup-btn").addEventListener("click", async () => {
+  await apiFetch("/api/backups", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: document.getElementById("bk-name").value.trim() || "Drive Backup",
+      src_share: document.getElementById("bk-src-share").value,
+      src_path: document.getElementById("bk-src-path").value.trim(),
+      dest_share: document.getElementById("bk-dest-share").value,
+      dest_path: document.getElementById("bk-dest-path").value.trim(),
+      interval_hours: parseInt(document.getElementById("bk-hours").value, 10) || 24,
+    }),
+  });
+  document.getElementById("bk-name").value = "";
+  renderBackupJobs();
+});
 
 initAuth();
 

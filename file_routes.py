@@ -51,7 +51,7 @@ def list_files(share: str = Query(...), path: str = Query("")) -> dict[str, Any]
     items = []
     try:
         for entry in target_dir.iterdir():
-            if entry.name.lower() in BLOCKED_NAMES or entry.name == ".dolphin_trash":
+            if entry.name.lower() in BLOCKED_NAMES or entry.name in (".dolphin_trash", ".dolphin_versions"):
                 continue
             try:
                 st = entry.stat()
@@ -136,6 +136,20 @@ def delete_item(share: str = Query(...), path: str = Query(...)):
         target.unlink()
     return {"status": "ok"}
 
+def snapshot_existing_file(share_root: Path, target: Path, max_versions: int = 5) -> None:
+    """Save a timestamped backup snapshot before overwriting an existing file."""
+    if not target.is_file():
+        return
+    rel = target.relative_to(share_root).as_posix()
+    safe_key = rel.replace("/", "__")
+    ver_dir = share_root / ".dolphin_versions" / safe_key
+    ver_dir.mkdir(parents=True, exist_ok=True)
+    stamp = int(time_mod.time() * 1000)
+    shutil.copy2(target, ver_dir / f"{stamp}__{target.name}")
+
+    snaps = sorted(ver_dir.iterdir(), key=lambda p: p.name, reverse=True)
+    for old in snaps[max_versions:]:
+        old.unlink(missing_ok=True)
 
 @router.post("/upload")
 async def upload_file(
@@ -150,7 +164,7 @@ async def upload_file(
 
     safe_name = Path(file.filename or "upload.bin").name
     dest_file = resolve_share_target(share, f"{target_sub}/{safe_name}".strip("/"))
-
+    snapshot_existing_file(resolve_share_target(share, ""), dest_file)
     with dest_file.open("wb") as out:
         while chunk := await file.read(CHUNK_SIZE):
             out.write(chunk)
@@ -173,7 +187,8 @@ def download_item(share: str = Query(...), path: str = Query(...)):
 
     with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for item in target.rglob("*"):
-            if any(p.lower() in BLOCKED_NAMES or p == ".dolphin_trash" for p in item.parts):
+            if any(p.lower() in BLOCKED_NAMES or p in (".dolphin_trash", ".dolphin_versions")
+for p in item.parts):
                 continue
             if item.is_file():
                 zf.write(item, arcname=item.relative_to(target.parent))
@@ -260,6 +275,7 @@ def read_text_file(share: str = Query(...), path: str = Query(...)):
 def write_text_file(payload: SaveTextRequest):
     """Save edited text/code back to the file safely."""
     target = resolve_share_target(payload.share, payload.path)
+    snapshot_existing_file(resolve_share_target(payload.share, ""), target)
     target.write_text(payload.content, encoding="utf-8")
     return {"status": "saved"}
 
@@ -364,7 +380,8 @@ def search_files(share: str = Query(...), path: str = Query(""), q: str = Query(
     pattern = q.strip() if any(ch in q for ch in "*?[]") else f"*{q.strip()}*"
     matches = []
     for entry in base_dir.rglob("*"):
-        if any(p.lower() in BLOCKED_NAMES or p == ".dolphin_trash" for p in entry.parts):
+        if any(p.lower() in BLOCKED_NAMES or p in (".dolphin_trash", ".dolphin_versions")
+for p in entry.parts):
             continue
         if fnmatch.fnmatch(entry.name.lower(), pattern.lower()):
             try:
@@ -403,7 +420,8 @@ def compress_item(payload: PathAction):
             zf.write(target, arcname=target.name)
         else:
             for item in target.rglob("*"):
-                if any(p.lower() in BLOCKED_NAMES or p == ".dolphin_trash" for p in item.parts):
+                if any(p.lower() in BLOCKED_NAMES or p in (".dolphin_trash", ".dolphin_versions")
+for p in item.parts):
                     continue
                 if item.is_file():
                     zf.write(item, arcname=item.relative_to(target.parent))
@@ -513,7 +531,8 @@ def batch_download_zip(payload: BatchPathsRequest):
                 zf.write(target, arcname=target.name)
             else:
                 for item in target.rglob("*"):
-                    if any(p.lower() in BLOCKED_NAMES or p == ".dolphin_trash" for p in item.parts):
+                    if any(p.lower() in BLOCKED_NAMES or p in (".dolphin_trash", ".dolphin_versions")
+for p in item.parts):
                         continue
                     if item.is_file():
                         zf.write(item, arcname=item.relative_to(target.parent))
@@ -544,3 +563,46 @@ def file_checksum(share: str = Query(...), path: str = Query(...)):
         "sha256": sha256.hexdigest(),
         "md5": md5.hexdigest(),
     }
+
+class RestoreVersionRequest(BaseModel):
+    share: str
+    path: str
+    version_id: str
+
+
+@router.get("/versions")
+def list_file_versions(share: str = Query(...), path: str = Query(...)):
+    """List saved historical snapshots for a file."""
+    share_root = resolve_share_target(share, "")
+    target = resolve_share_target(share, path)
+    rel = target.relative_to(share_root).as_posix()
+    ver_dir = share_root / ".dolphin_versions" / rel.replace("/", "__")
+    if not ver_dir.exists():
+        return {"versions": []}
+
+    versions = []
+    for snap in sorted(ver_dir.iterdir(), key=lambda p: p.name, reverse=True):
+        st = snap.stat()
+        versions.append({
+            "version_id": snap.name,
+            "size": st.st_size,
+            "saved_at": st.st_mtime,
+        })
+    return {"versions": versions}
+
+
+@router.post("/versions/restore")
+def restore_file_version(payload: RestoreVersionRequest):
+    """Restore a previous snapshot of a file (snapshotting current version first)."""
+    share_root = resolve_share_target(payload.share, "")
+    target = resolve_share_target(payload.share, payload.path)
+    rel = target.relative_to(share_root).as_posix()
+    ver_dir = share_root / ".dolphin_versions" / rel.replace("/", "__")
+    snap = ver_dir / Path(payload.version_id).name
+    if not snap.is_file():
+        raise HTTPException(status_code=404, detail="Version snapshot not found")
+
+    snapshot_existing_file(share_root, target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(snap, target)
+    return {"status": "restored"}

@@ -368,6 +368,9 @@ if __name__ == "__main__":
     from webdav_routes import router as webdav_router
     app.include_router(files_router)
     app.include_router(webdav_router)
+    from backup_jobs import router as backup_router, start_backup_scheduler
+    app.include_router(backup_router)
+    start_backup_scheduler()
 
     uvicorn.run(
         app,
