@@ -365,7 +365,9 @@ if __name__ == "__main__":
 
     sys.modules["server"] = sys.modules[__name__]
     from file_routes import router as files_router
+    from webdav_routes import router as webdav_router
     app.include_router(files_router)
+    app.include_router(webdav_router)
 
     uvicorn.run(
         app,

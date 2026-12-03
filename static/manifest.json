@@ -1,0 +1,9 @@
+{
+  "name": "Dolphin HTTPS NAS",
+  "short_name": "DolphinNAS",
+  "start_url": "/static/index.html",
+  "display": "standalone",
+  "background_color": "#1b1e20",
+  "theme_color": "#232629",
+  "description": "Self-hosted HTTPS Network Attached Storage with KDE Dolphin UI"
+}
