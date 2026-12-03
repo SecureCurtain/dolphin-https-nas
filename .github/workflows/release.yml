@@ -18,6 +18,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: |
+          $env:APP_VERSION = ($env:GITHUB_REF_NAME -replace '^v', '')
+          if (-not $env:APP_VERSION -or $env:APP_VERSION -eq 'main') { $env:APP_VERSION = '1.6.0' }
           pip install -r requirements.txt pyinstaller
           pyinstaller --noconfirm --onedir --name DolphinNAS --add-data "static;static" --hidden-import file_routes --hidden-import webdav_routes --hidden-import firewall_setup --hidden-import service_setup server.py
           choco install innosetup -y
@@ -35,6 +37,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: |
+          export APP_VERSION="${GITHUB_REF_NAME#v}"
+          [[ -z "$APP_VERSION" || "$APP_VERSION" == "main" ]] && APP_VERSION="1.6.0"
           pip install -r requirements.txt pyinstaller
           pyinstaller --noconfirm --onedir --name DolphinNAS --add-data "static:static" --hidden-import file_routes --hidden-import webdav_routes --hidden-import firewall_setup --hidden-import service_setup server.py
           chmod +x packaging/build-deb.sh
@@ -51,12 +55,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: |
+          export APP_VERSION="${GITHUB_REF_NAME#v}"
+          [[ -z "$APP_VERSION" || "$APP_VERSION" == "main" ]] && APP_VERSION="1.6.0"
           pacman -Syu --noconfirm python python-pip binutils fakeroot sudo debugedit
           useradd -m builder
           chown -R builder:builder .
           su builder -c "python -m venv venv && ./venv/bin/pip install -r requirements.txt pyinstaller"
           su builder -c "./venv/bin/pyinstaller --noconfirm --onedir --name DolphinNAS --add-data 'static:static' --hidden-import file_routes --hidden-import webdav_routes --hidden-import firewall_setup --hidden-import service_setup server.py"
-          su builder -c "cd packaging && makepkg -f && mv *.pkg.tar.zst ../dist/"
+          su builder -c "cd packaging && APP_VERSION=$APP_VERSION makepkg -f && mv *.pkg.tar.zst ../dist/"
       - uses: actions/upload-artifact@v7
         with:
           name: arch-package
@@ -70,6 +76,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: |
+          export APP_VERSION="${GITHUB_REF_NAME#v}"
+          [[ -z "$APP_VERSION" || "$APP_VERSION" == "main" ]] && APP_VERSION="1.6.0"
           pip install -r requirements.txt pyinstaller
           pyinstaller --noconfirm --windowed --name DolphinNAS --add-data "static:static" --hidden-import file_routes --hidden-import webdav_routes --hidden-import firewall_setup --hidden-import service_setup server.py
           chmod +x packaging/build-macos.sh
