@@ -718,6 +718,26 @@ async def dropbox_upload(
 def root_redirect():
     return RedirectResponse(url="/static/index.html")
 
+@app.api_route("/", methods=["OPTIONS", "PROPFIND"])
+def root_webdav_probe(request: Request):
+    if request.method.upper() == "OPTIONS":
+        return Response(
+            status_code=200,
+            headers={
+                "Allow": "OPTIONS, PROPFIND, GET, HEAD",
+                "DAV": "1, 2",
+                "MS-Author-Via": "DAV",
+            },
+        )
+    xml = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<D:multistatus xmlns:D="DAV:">'
+        "<D:response><D:href>/</D:href><D:propstat><D:prop>"
+        "<D:resourcetype><D:collection/></D:resourcetype>"
+        "</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
+        "</D:multistatus>"
+    )
+    return Response(content=xml, status_code=207, media_type="application/xml; charset=utf-8")
 
 app.mount("/static", StaticFiles(directory=str(APP_ROOT / "static")), name="static")
 

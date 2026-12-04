@@ -17,4 +17,12 @@ Maintainer: SecureCurtain
 Description: Cross-platform HTTPS self-hosted NAS with KDE Dolphin UI
 EOF
 
+cat << 'EOF' > "$PKG_DIR/DEBIAN/postinst"
+#!/usr/bin/env bash
+set -e
+systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
+/usr/bin/dolphin-nas --trust-cert --apply-firewall --no-browser >/dev/null 2>&1 || true
+EOF
+chmod 0755 "$PKG_DIR/DEBIAN/postinst"
+
 dpkg-deb --build "$PKG_DIR" "dist/dolphin-nas_${VER}_amd64.deb"

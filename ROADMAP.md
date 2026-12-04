@@ -19,3 +19,8 @@
   - [X] Pre-filled default storage folder (`~/DolphinNAS`) on first-time setup with automatic directory creation
   - [X] One-click **"Download Windows Drive Mapper (.bat)"** button inside the System modal
   - [X] Attach `ADMIN_AND_USER_MANUAL.md` to GitHub Releases + add Commercial License & \$0-capital service pitch kit
+- [ ] **Phase 7 (`v2.3.0`) — Cross-Platform One-Click Drive Mappers (Linux & macOS)**
+  - [ ] Add **"Download Linux Drive Mapper (.sh)"** button in System modal (auto-trusts `cert.pem` via `trust anchor` / `update-ca-certificates` and mounts `webdavs://` via `gio mount` / file manager)
+  - [ ] Add **"Download macOS Drive Mapper (.command)"** button in System modal (auto-trusts `cert.pem` in System Keychain and mounts WebDAV volume in Finder)
+  - [ ] Update `ADMIN_AND_USER_MANUAL.md` with Linux `.sh` and macOS `.command` one-click mounting instructions
+  - [ ] Fix responsive layout scaling in `static/style.css` so the toolbar, sidebar, and file grid adapt cleanly when the browser window is resized narrower than full-screen
