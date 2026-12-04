@@ -49,6 +49,9 @@
   - [ ] One-click **Export / Restore NAS Configuration (`.zip`)** (`config.json`, `share_links.json`, and `certs/`) for 60-second hardware migrations
   - [ ] Manual TLS leaf certificate rotation, downloadable `audit.log` report, and configurable session timeout / lockout thresholds
   - [ ] **Commercial White-Label Branding:** Upload custom company logo, set custom NAS title, and customize client Drop-Box header directly in the Admin UI
+  - [ ] Self-service **Change My Password** endpoint (`/api/auth/change-password`) and form inside the **Users & 2FA** modal for both admin and sandboxed users
+  - [ ] Update Windows `Connect-DolphinNAS-Drive-Z.bat` generator to use user-space `rclone mount` with `--network-mode` and full `:8443/webdav/<share>` URL
+  - [ ] Add unique creation ID to Root CA `COMMON_NAME` in `tls_setup.py` so Firefox never collides with cached authorities across reinstalls
 
 
 - [ ] **Phase 9 (`v2.5.0`) — Off-Site Encrypted Sync & Mobile Photo Auto-Upload**
