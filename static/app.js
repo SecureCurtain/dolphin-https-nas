@@ -1496,8 +1496,8 @@ document.getElementById("download-win-mapper-btn").addEventListener("click", asy
   try {
     const t = await apiFetch("/api/admin/telemetry");
     const primaryShare = (shares && shares.length > 0) ? shares[0].id : "";
-    const baseUrl = t.local_url.replace(/\/$/, "");
-    const davUrl = t.webdav_url + primaryShare;
+    const baseUrl = window.location.origin;
+    const davUrl = baseUrl + "/webdav/" + primaryShare;
     const batLines = [
       "@echo off",
       "net session >nul 2>&1",
