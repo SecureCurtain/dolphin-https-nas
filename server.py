@@ -1,26 +1,33 @@
 import base64
 import hmac
-import struct
 import json
 import os
+import platform
 import secrets
+import struct
 import sys
-import time
 import threading
+import time
 import webbrowser
 from pathlib import Path
 from typing import Dict, List
-import platform
-from tls_setup import ensure_certs, get_local_dns_names, get_local_ips
+
 import uvicorn
+
+if False:  # Static hint so PyInstaller always bundles local route modules
+    import backup_jobs
+    import file_routes
+    import firewall_setup
+    import service_setup
+    import webdav_routes
+
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import RedirectResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
 from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
 from tls_setup import ensure_certs, get_local_dns_names, get_local_ips, install_trusted_cert
 
 
