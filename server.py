@@ -351,7 +351,7 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
         value=token,
         httponly=True,
         secure=True,
-        samesite="strict",
+        samesite="lax",
         path="/",
     )
     log_audit("LOGIN_OK", client_ip, f"User={user_rec['username']}")
