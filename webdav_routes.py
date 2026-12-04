@@ -88,9 +88,42 @@ def resolve_dav_path(cfg: dict, user_rec: dict, sub_path: str, write_required: b
     share_map = {s["id"]: s["path"] for s in cfg.get("shares", [])}
     if share_id not in share_map:
         raise HTTPException(status_code=404, detail="Share not found")
-    return share_id, safe_resolve_path(share_map[share_id], rel)
+        return share_id, safe_resolve_path(share_map[share_id], rel)
+
+def _prop_xml(href: str, display_name: str, is_dir: bool, size: int, mtime: float) -> ET.Element:
+    resp = ET.Element("{DAV:}response")
+    ET.SubElement(resp, "{DAV:}href").text = href
+    propstat = ET.SubElement(resp, "{DAV:}propstat")
+    prop = ET.SubElement(propstat, "{DAV:}prop")
+    ET.SubElement(prop, "{DAV:}displayname").text = display_name
+    rtype = ET.SubElement(prop, "{DAV:}resourcetype")
+    if is_dir:
+        ET.SubElement(rtype, "{DAV:}collection")
+    else:
+        ET.SubElement(prop, "{DAV:}getcontentlength").text = str(size)
+    dt_str = dt.datetime.fromtimestamp(mtime, tz=dt.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
+    ET.SubElement(prop, "{DAV:}getlastmodified").text = dt_str
+    ET.SubElement(propstat, "{DAV:}status").text = "HTTP/1.1 200 OK"
+    return resp
+
+@router.api_route(
+    "/{full_path:path}",
+    methods=["OPTIONS", "PROPFIND", "GET", "HEAD", "PUT", "MKCOL", "DELETE", "MOVE", "COPY"],
+)
+async def handle_webdav(request: Request, full_path: str = ""):
+    method = request.method.upper()
+    if method == "OPTIONS":
+        return Response(
+            status_code=200,
+            headers={
+                "Allow": "OPTIONS, PROPFIND, GET, HEAD, PUT, MKCOL, DELETE, MOVE, COPY",
+                "DAV": "1, 2",
+                "MS-Author-Via": "DAV",
+            },
+        )
 
     is_write = method in ("PUT", "MKCOL", "DELETE", "MOVE", "COPY")
+
     cfg, user_rec = authenticate_webdav(request)
     share_id, target = resolve_dav_path(cfg, user_rec, full_path, write_required=is_write)
 
