@@ -13,3 +13,9 @@
   - [ ] Part 5A: Automatic IP-change TLS renewal + `<hostname>.local` mDNS support (zero router setup needed) + Live hardware telemetry dashboard (CPU, RAM, disk, LAN IPs & `.local` address)
   - [ ] Part 5B: Persistent share links + Upload-Only Drop-Boxes + Active session manager (view & revoke logged-in devices)
   - [ ] Part 5C: Multi-user accounts & per-share RBAC (`Read-Only` / `Read-Write` / `No Access`) + TOTP Two-Factor Authentication (2FA)
+- [ ] **Phase 6 (`v2.2.0`) — "2nd-Grader Easy" Zero-Friction Onboarding & Sales Kit**
+  - [ ] Auto-open `https://localhost:8443` in default browser on launch + Desktop & Start Menu shortcuts in installers
+  - [ ] Automatic OS Trusted Root certificate installer (`--trust-cert`: green browser padlock + instant Windows WebDAV `Z:\` support with zero security warnings)
+  - [ ] Pre-filled default storage folder (`~/DolphinNAS`) on first-time setup with automatic directory creation
+  - [ ] One-click **"Download Windows Drive Mapper (.bat)"** button inside the System modal
+  - [ ] Attach `ADMIN_AND_USER_MANUAL.md` to GitHub Releases + add Commercial License & \$0-capital service pitch kit
