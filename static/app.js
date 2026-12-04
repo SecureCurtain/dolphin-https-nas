@@ -1491,13 +1491,14 @@ document.getElementById("create-user-btn").addEventListener("click", async () =>
   renderUsersModal();
 });
 
-/* One-Click Windows Z:\ Drive Mapper (.bat Generator with Auto-Cert & WebClient) */
+/* One-Click Windows Z:\ Drive Mapper (.bat Generator with Auto-Cert, WebClient & @SSL UNC) */
 document.getElementById("download-win-mapper-btn").addEventListener("click", async () => {
   try {
-    const t = await apiFetch("/api/admin/telemetry");
     const primaryShare = (shares && shares.length > 0) ? shares[0].id : "";
     const baseUrl = window.location.origin;
-    const davUrl = baseUrl + "/webdav/" + primaryShare;
+    const host = window.location.hostname;
+    const port = window.location.port || "8443";
+    const uncPath = "\\\\" + host + "@SSL@" + port + "\\DavWWWRoot\\webdav\\" + primaryShare;
     const batLines = [
       "@echo off",
       "net session >nul 2>&1",
@@ -1512,13 +1513,14 @@ document.getElementById("download-win-mapper-btn").addEventListener("click", asy
       "sc config WebClient start= auto >nul 2>&1",
       "net start WebClient >nul 2>&1",
       "echo [3/3] Mapping Dolphin HTTPS NAS to Drive Z: ...",
-      'net use Z: "' + davUrl + '" /persistent:yes',
+      "net use Z: /delete /y >nul 2>&1",
+      'net use Z: "' + uncPath + '" /persistent:yes',
       "if %errorlevel%==0 (",
       "  echo.",
       "  echo SUCCESS! Open File Explorer -> This PC -> Drive Z:",
       ") else (",
       "  echo.",
-      "  echo Tip: If prompted, enter your Dolphin NAS username and password.",
+      "  echo Tip: Enter your Dolphin NAS username and password when prompted.",
       ")",
       "pause",
     ].join("\r\n");
@@ -1534,6 +1536,7 @@ document.getElementById("download-win-mapper-btn").addEventListener("click", asy
     alert(err.message);
   }
 });
+
 
 
 initAuth();

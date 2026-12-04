@@ -102,9 +102,13 @@ def _prop_xml(href: str, display_name: str, is_dir: bool, size: int, mtime: floa
     else:
         ET.SubElement(prop, "{DAV:}getcontentlength").text = str(size)
     dt_str = dt.datetime.fromtimestamp(mtime, tz=dt.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
+    iso_str = dt.datetime.fromtimestamp(mtime, tz=dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ET.SubElement(prop, "{DAV:}creationdate").text = iso_str
     ET.SubElement(prop, "{DAV:}getlastmodified").text = dt_str
+    ET.SubElement(prop, "{DAV:}getetag").text = f'"{int(mtime)}-{size}"'
     ET.SubElement(propstat, "{DAV:}status").text = "HTTP/1.1 200 OK"
     return resp
+
 
 @router.api_route(
     "/{full_path:path}",
