@@ -58,11 +58,14 @@ def _ensure_root_ca(cdir: Path) -> tuple[x509.Certificate, rsa.RSAPrivateKey, Pa
             pass
 
     ca_key = rsa.generate_private_key(public_exponent=65537, key_size=4096)
+    host_label = socket.gethostname() or "local"
+    uid = os.urandom(3).hex().upper()
     ca_subject = x509.Name([
         x509.NameAttribute(NameOID.COUNTRY_NAME, "US"),
         x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Dolphin Self-Hosted NAS"),
-        x509.NameAttribute(NameOID.COMMON_NAME, "Dolphin NAS Local Root CA"),
+        x509.NameAttribute(NameOID.COMMON_NAME, f"Dolphin NAS Local Root CA ({host_label}-{uid})"),
     ])
+
     ca_cert = (
         x509.CertificateBuilder()
         .subject_name(ca_subject)
