@@ -1,26 +1,66 @@
-# Dolphin HTTPS NAS — 5-Phase Master Roadmap
+# Dolphin HTTPS NAS — Product & Engineering Roadmap
 
-- [x] **Phase 1 (`v1.4.0`) — File & Keyboard Power Pack**
-  - [x] Part 1A: Recursive subfolder search, Archive extract & compress (`.zip`, `.tar.gz`), Nested folder uploads
-  - [x] Part 1B: Multi-select checkboxes & batch move/trash/zip, Desktop Dolphin hotkeys (`Ctrl+C/X/V`, `F2`, `Delete`)
-- [x] **Phase 2 (`v1.5.0`) — Media, Docs & Verification**
-  - [x] In-browser PDF & Markdown viewer, Cached thumbnail grid, Continuous audio playlist queue, One-click SHA-256 / MD5 checksum verifier
-- [x] **Phase 3 (`v1.6.0`) — Native OS & Mobile Mounting**
-  - [x] Built-in HTTPS WebDAV endpoint (mount as `Z:\` in Windows, Dolphin network drive on Arch, macOS Finder), PWA mobile home-screen support
-- [x] **Phase 4 (`v1.7.0`) — Automated Backups & Versioning**
-  - [x] Scheduled folder-to-folder mirror/backup jobs across drives, Automatic file versioning / rollback snapshots
-- [X] **Phase 5 (`v2.0.0`) — Multi-User, 2FA, Zero-Config `.local` & Telemetry**
-  - [X] Part 5A: Automatic IP-change TLS renewal + `<hostname>.local` mDNS support (zero router setup needed) + Live hardware telemetry dashboard (CPU, RAM, disk, LAN IPs & `.local` address)
-  - [X] Part 5B: Persistent share links + Upload-Only Drop-Boxes + Active session manager (view & revoke logged-in devices)
-  - [X] Part 5C: Multi-user accounts & per-share RBAC (`Read-Only` / `Read-Write` / `No Access`) + TOTP Two-Factor Authentication (2FA)
-- [X] **Phase 6 (`v2.2.0`) — "2nd-Grader Easy" Zero-Friction Onboarding & Sales Kit**
-  - [X] Auto-open `https://localhost:8443` in default browser on launch + Desktop & Start Menu shortcuts in installers
-  - [X] Automatic OS Trusted Root certificate installer (`--trust-cert`: green browser padlock + instant Windows WebDAV `Z:\` support with zero security warnings)
-  - [X] Pre-filled default storage folder (`~/DolphinNAS`) on first-time setup with automatic directory creation
-  - [X] One-click **"Download Windows Drive Mapper (.bat)"** button inside the System modal
-  - [X] Attach `ADMIN_AND_USER_MANUAL.md` to GitHub Releases + add Commercial License & \$0-capital service pitch kit
-- [X] **Phase 7 (`v2.3.0`) — Cross-Platform One-Click Drive Mappers (Linux & macOS)**
-  - [XX] Add **"Download Linux Drive Mapper (.sh)"** button in System modal (auto-trusts `cert.pem` via `trust anchor` / `update-ca-certificates` and mounts `webdavs://` via `gio mount` / file manager)
-  - [X] Add **"Download macOS Drive Mapper (.command)"** button in System modal (auto-trusts `cert.pem` in System Keychain and mounts WebDAV volume in Finder)
-  - [X] Update `ADMIN_AND_USER_MANUAL.md` with Linux `.sh` and macOS `.command` one-click mounting instructions
-  - [X] Fix responsive layout scaling in `static/style.css` so the toolbar, sidebar, and file grid adapt cleanly when the browser window is resized narrower than full-screen
+## Completed Milestones (`v1.0.0` – `v2.3.0`)
+
+- [x] **Phase 1 (`v1.0.0` – `v1.5.0`) — Core Dolphin File Manager & HTTPS Foundation**
+  - [x] KDE Dolphin-inspired dark UI, breadcrumb navigation, dual-pane split view (`F3`), and keyboard shortcuts
+  - [x] Wildcard subfolder search, batch ZIP download, batch delete, and Trash & Restore
+  - [x] Zero-CDN local static assets and 4096-bit RSA TLS encryption
+
+- [x] **Phase 2 (`v1.6.0` – `v1.9.0`) — Native WebDAV, TOTP 2FA, Backups & Cross-Platform Installers**
+  - [x] Native WebDAV endpoint (`/webdav/`) with HTTP Basic Auth over HTTPS
+  - [x] Authenticator-app TOTP 2FA (`Google Authenticator` / `Aegis` / `KeePassXC`) and Argon2id password hashing
+  - [x] Scheduled folder-to-folder mirror backup jobs
+  - [x] Automated GitHub Actions release builds for Windows (`.exe`), Arch Linux (`.pkg.tar.zst`), Debian/Ubuntu (`.deb`), and macOS (`.dmg`)
+
+- [x] **Phase 3 (`v2.0.0`) — Media Streaming, Versioning, Drop-Boxes & Device Sessions**
+  - [x] Built-in HTML5 video player, folder audio playlist queue, PDF viewer, and Markdown renderer
+  - [x] SHA-256 checksum verification and automatic 5-snapshot file version history
+  - [x] Expiring PIN-protected file download links (`/s/...`) and upload-only client Drop-Boxes (`/drop/...`)
+  - [x] Active device session tracking/revocation and Progressive Web App (PWA) install support
+
+- [x] **Phase 4 & 5 (`v2.1.0`) — Per-User Sandboxed Home Vaults & Commercial Manual**
+  - [x] Strict per-user `.dolphin_users/<username>/` path jails across both web UI and WebDAV
+  - [x] Per-share read/write RBAC enforcement and "Private Sandbox Only" user creation
+  - [x] Complete `ADMIN_AND_USER_MANUAL.md` attached to every GitHub Release
+
+- [x] **Phase 6 & 7 (`v2.2.0` – `v2.3.0`) — Zero-Friction Onboarding, 2-Tier Local PKI & Cross-Platform Drive Mappers**
+  - [x] Industry-standard 2-Tier Local PKI (`rootCA.pem` + `cert.pem`) for cross-browser & OS trust
+  - [x] Automatic mDNS (`UDP 5353`) + `avahi-daemon` firewall configuration across Windows, Linux, and macOS
+  - [x] Auto-browser launch on startup, pre-filled `~/DolphinNAS` first-time setup path, and graceful shutdown
+  - [x] One-click **Windows (`Rclone + WinFsp` `Z:\`)**, **Linux (`.sh`)**, and **macOS (`.command`)** drive mappers
+  - [x] Responsive window scaling for half-screen and narrow browser windows
+
+---
+
+## Upcoming Commercial & Feature Phases
+
+  - [ ] **Phase 8 (`v2.4.0`) — Admin Settings, Storage Maintenance, Multi-Mode Mirroring & White-Labeling**
+  - [ ] **Unified Admin Settings & Maintenance Center:** Consolidate post-install drive, backup, security, and maintenance controls into a single tabbed Admin Settings screen
+  - [ ] **Storage Pool & Drive Availability Manager:**
+  - [ ] Toggle configured drives **Online / Offline (Maintenance Mode)** without removing user permissions
+  - [ ] Host folder browser with read/write verification + live disk usage bars and **90%-full capacity warning**
+  - [ ] Per-user gigabyte storage quotas for sandboxed user vaults
+  - [ ] **Flexible Multi-Mode Mirroring & Sync Rules:**
+  - [ ] Support **One-Way Additive Copy** (protects against accidental deletions), **Exact One-Way Mirror** (syncs deletions), and **Two-Way Bi-Directional Sync** (newest file wins)
+  - [ ] Configurable version retention depth (`1–20` snapshots), file/folder exclusion patterns (`*.tmp`, etc.), and last-run status/error logs per job
+  - [ ] **System Maintenance & Disaster Recovery:**
+  - [ ] One-click **"Empty All Trash Bins"** and **"Prune Old File Versions"** disk cleanup tools
+  - [ ] One-click **Export / Restore NAS Configuration (`.zip`)** (`config.json`, `share_links.json`, and `certs/`) for 60-second hardware migrations
+  - [ ] Manual TLS leaf certificate rotation, downloadable `audit.log` report, and configurable session timeout / lockout thresholds
+  - [ ] **Commercial White-Label Branding:** Upload custom company logo, set custom NAS title, and customize client Drop-Box header directly in the Admin UI
+
+
+- [ ] **Phase 9 (`v2.5.0`) — Off-Site Encrypted Sync & Mobile Photo Auto-Upload**
+  - [ ] Optional encrypted off-site backup target (Backblaze B2 / S3 / SFTP via Rclone) for 3-2-1 disaster recovery
+  - [ ] One-tap **"Sync Camera Roll to My Private Vault"** uploader for iPhone & Android PWA users over Wi-Fi
+
+---
+
+## Go-To-Market & $0-Capital Launch Checklist
+
+- [x] Publish `COMMERCIAL_LICENSE.txt` and `ADMIN_AND_USER_MANUAL.md` on Gumroad ($0 upfront)
+- [x] Add Commercial Licensing & Remote Setup pricing section to `README.md`
+- [ ] Post local setup service ad on **KSL Classifieds** (Northern Utah — Computer / Tech Services)
+- [ ] Post local setup service ad on **Facebook Marketplace** (Box Elder & Cache Valley)
+- [ ] Publish freelance deployment gig on **Fiverr / Upwork**
