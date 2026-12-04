@@ -14,17 +14,6 @@ from typing import Dict, List
 
 import uvicorn
 
-if True:  # Static hint so PyInstaller always bundles local route modules
-  try:
-    import backup_jobs  # noqa: F401
-    import file_routes  # noqa: F401
-    import firewall_setup  # noqa: F401
-    import service_setup  # noqa: F401
-    import webdav_routes  # noqa: F401
-  except ImportError:
-    pass
-
-
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
