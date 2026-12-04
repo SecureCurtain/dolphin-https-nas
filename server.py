@@ -114,7 +114,6 @@ class LoginRequest(BaseModel):
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
-    response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
     response.headers["Content-Security-Policy"] = "default-src 'self'"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -714,10 +713,6 @@ async def dropbox_upload(
     return f"<html><body style='background:#1b1e20;color:#eff0f1;font-family:sans-serif;padding:40px'><h2>Uploaded {saved} file(s) to {entry['name']}!</h2><p>You may close this window.</p></body></html>"
 
 
-@app.get("/")
-def root_redirect():
-    return RedirectResponse(url="/static/index.html")
-
 @app.api_route("/", methods=["OPTIONS", "PROPFIND"])
 def root_webdav_probe(request: Request):
     if request.method.upper() == "OPTIONS":
@@ -733,7 +728,9 @@ def root_webdav_probe(request: Request):
         '<?xml version="1.0" encoding="utf-8"?>'
         '<D:multistatus xmlns:D="DAV:">'
         "<D:response><D:href>/</D:href><D:propstat><D:prop>"
+        "<D:displayname>DolphinNAS</D:displayname>"
         "<D:resourcetype><D:collection/></D:resourcetype>"
+        "<D:getlastmodified>Thu, 01 Jan 2026 00:00:00 GMT</D:getlastmodified>"
         "</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
         "</D:multistatus>"
     )
