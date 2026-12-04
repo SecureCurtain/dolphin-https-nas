@@ -6,6 +6,8 @@ import os
 import secrets
 import sys
 import time
+import threading
+import webbrowser
 from pathlib import Path
 from typing import Dict, List
 import platform
@@ -19,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
-from tls_setup import ensure_certs
+from tls_setup import ensure_certs, get_local_dns_names, get_local_ips, install_trusted_cert
 
 
 def get_resource_dir() -> Path:
@@ -226,6 +228,7 @@ def auth_status(__Host_session: str | None = Cookie(default=None, alias="__Host-
         "setup_complete": cfg is not None,
         "authenticated": logged_in,
         "shares": shares,
+        "default_storage_path": str((Path.home() / "DolphinNAS").resolve()),
     }
 
 
@@ -714,46 +717,50 @@ app.mount("/static", StaticFiles(directory=str(APP_ROOT / "static")), name="stat
 
 if __name__ == "__main__":
     import argparse
-    import sys
 
-    parser = argparse.ArgumentParser(description="Dolphin HTTPS NAS Server")
-    parser.add_argument("--port", type=int, default=8443, help="HTTPS port (default: 8443)")
-    parser.add_argument(
-        "--apply-firewall",
-        action="store_true",
-        help="Auto-detect OS (Linux/Windows/macOS) and lock down firewall port to LAN only",
-    )
-    parser.add_argument(
-        "--install-service",
-        action="store_true",
-        help="Auto-detect OS and register a background startup service for the current user",
-    )
+    parser = argparse.ArgumentParser(description="Dolphin HTTPS Self-Hosted NAS")
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=8443)
+    parser.add_argument("--apply-firewall", action="store_true", help="Configure OS firewall for LAN-only access")
+    parser.add_argument("--install-service", action="store_true", help="Install OS background service")
+    parser.add_argument("--trust-cert", action="store_true", help="Install local TLS cert into OS Trusted Root store")
+    parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser on startup")
     args = parser.parse_args()
 
+    cert_file, key_file = ensure_certs(str(DATA_ROOT / "certs"))
+
+    if args.trust_cert or args.apply_firewall:
+        ok, msg = install_trusted_cert(cert_file)
+        print(f"Trusted Root Cert: {'OK' if ok else 'Skipped'} ({msg})")
+
     if args.apply_firewall:
-        from firewall_setup import configure_os_firewall
-        configure_os_firewall(args.port)
+        from firewall_setup import configure_lan_firewall
+        print(configure_lan_firewall(args.port))
 
     if args.install_service:
-        from service_setup import install_os_service
-        install_os_service(args.port)
+        from service_setup import install_background_service
+        print(install_background_service(args.port))
 
     sys.modules["server"] = sys.modules[__name__]
     from file_routes import router as files_router
     from webdav_routes import router as webdav_router
+    from backup_jobs import router as backup_router, start_backup_scheduler
     app.include_router(files_router)
     app.include_router(webdav_router)
-    from backup_jobs import router as backup_router, start_backup_scheduler
     app.include_router(backup_router)
     start_backup_scheduler()
 
+    if not args.no_browser and not args.install_service:
+        threading.Timer(1.5, lambda: webbrowser.open(f"https://localhost:{args.port}")).start()
+
     uvicorn.run(
         app,
-        host="0.0.0.0",
+        host=args.host,
         port=args.port,
-        ssl_certfile=str(cert_path),
-        ssl_keyfile=str(key_path),
+        ssl_certfile=str(cert_file),
+        ssl_keyfile=str(key_file),
     )
+
 
 
 

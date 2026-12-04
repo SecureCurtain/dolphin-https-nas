@@ -1,6 +1,6 @@
 #define MyAppVersion GetEnv("APP_VERSION")
 #if MyAppVersion == ""
-  #define MyAppVersion "1.6.0"
+  #define MyAppVersion "2.2.0"
 #endif
 
 [Setup]
@@ -14,11 +14,15 @@ Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=admin
 
+[Tasks]
+Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional icons:"
+
 [Files]
 Source: "..\dist\DolphinNAS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Start Dolphin NAS"; Filename: "{app}\DolphinNAS.exe"
+Name: "{group}\Dolphin HTTPS NAS"; Filename: "{app}\DolphinNAS.exe"
+Name: "{autodesktop}\Dolphin HTTPS NAS"; Filename: "{app}\DolphinNAS.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\DolphinNAS.exe"; Parameters: "--apply-firewall --install-service"; Description: "Configure Windows Firewall (LAN only) and start NAS on login"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\DolphinNAS.exe"; Parameters: "--trust-cert --apply-firewall --install-service"; Description: "Trust local HTTPS certificate, configure LAN firewall, and start NAS on login"; Flags: nowait postinstall skipifsilent

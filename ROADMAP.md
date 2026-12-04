@@ -9,13 +9,13 @@
   - [x] Built-in HTTPS WebDAV endpoint (mount as `Z:\` in Windows, Dolphin network drive on Arch, macOS Finder), PWA mobile home-screen support
 - [x] **Phase 4 (`v1.7.0`) — Automated Backups & Versioning**
   - [x] Scheduled folder-to-folder mirror/backup jobs across drives, Automatic file versioning / rollback snapshots
-- [ ] **Phase 5 (`v2.0.0`) — Multi-User, 2FA, Zero-Config `.local` & Telemetry**
-  - [ ] Part 5A: Automatic IP-change TLS renewal + `<hostname>.local` mDNS support (zero router setup needed) + Live hardware telemetry dashboard (CPU, RAM, disk, LAN IPs & `.local` address)
-  - [ ] Part 5B: Persistent share links + Upload-Only Drop-Boxes + Active session manager (view & revoke logged-in devices)
-  - [ ] Part 5C: Multi-user accounts & per-share RBAC (`Read-Only` / `Read-Write` / `No Access`) + TOTP Two-Factor Authentication (2FA)
-- [ ] **Phase 6 (`v2.2.0`) — "2nd-Grader Easy" Zero-Friction Onboarding & Sales Kit**
-  - [ ] Auto-open `https://localhost:8443` in default browser on launch + Desktop & Start Menu shortcuts in installers
-  - [ ] Automatic OS Trusted Root certificate installer (`--trust-cert`: green browser padlock + instant Windows WebDAV `Z:\` support with zero security warnings)
-  - [ ] Pre-filled default storage folder (`~/DolphinNAS`) on first-time setup with automatic directory creation
-  - [ ] One-click **"Download Windows Drive Mapper (.bat)"** button inside the System modal
-  - [ ] Attach `ADMIN_AND_USER_MANUAL.md` to GitHub Releases + add Commercial License & \$0-capital service pitch kit
+- [X] **Phase 5 (`v2.0.0`) — Multi-User, 2FA, Zero-Config `.local` & Telemetry**
+  - [X] Part 5A: Automatic IP-change TLS renewal + `<hostname>.local` mDNS support (zero router setup needed) + Live hardware telemetry dashboard (CPU, RAM, disk, LAN IPs & `.local` address)
+  - [X] Part 5B: Persistent share links + Upload-Only Drop-Boxes + Active session manager (view & revoke logged-in devices)
+  - [X] Part 5C: Multi-user accounts & per-share RBAC (`Read-Only` / `Read-Write` / `No Access`) + TOTP Two-Factor Authentication (2FA)
+- [X] **Phase 6 (`v2.2.0`) — "2nd-Grader Easy" Zero-Friction Onboarding & Sales Kit**
+  - [X] Auto-open `https://localhost:8443` in default browser on launch + Desktop & Start Menu shortcuts in installers
+  - [X] Automatic OS Trusted Root certificate installer (`--trust-cert`: green browser padlock + instant Windows WebDAV `Z:\` support with zero security warnings)
+  - [X] Pre-filled default storage folder (`~/DolphinNAS`) on first-time setup with automatic directory creation
+  - [X] One-click **"Download Windows Drive Mapper (.bat)"** button inside the System modal
+  - [X] Attach `ADMIN_AND_USER_MANUAL.md` to GitHub Releases + add Commercial License & \$0-capital service pitch kit

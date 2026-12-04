@@ -1,8 +1,10 @@
 import datetime
 import ipaddress
 import socket
+import os
+import subprocess
+import sys
 from pathlib import Path
-
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -104,3 +106,45 @@ def ensure_certs(cert_dir: str = "certs") -> tuple[Path, Path]:
     )
     cert_file.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
     return cert_file, key_file
+
+def install_trusted_cert(cert_file: Path) -> tuple[bool, str]:
+    """Import cert.pem into the OS Trusted Root store for green-padlock HTTPS & WebDAV."""
+    cpath = str(cert_file.resolve())
+    try:
+        if os.name == "nt":
+            res = subprocess.run(
+                ["certutil", "-addstore", "-f", "Root", cpath],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            ok = res.returncode == 0
+            return ok, (res.stdout or res.stderr).strip()
+
+        if sys.platform == "darwin":
+            res = subprocess.run(
+                [
+                    "security", "add-trusted-cert", "-d", "-r", "trustRoot",
+                    "-k", "/Library/Keychains/System.keychain", cpath,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            return res.returncode == 0, (res.stdout or res.stderr).strip()
+
+        # Linux: Arch (trust anchor) or Debian/Ubuntu (update-ca-certificates)
+        if Path("/usr/bin/trust").exists() or Path("/bin/trust").exists():
+            res = subprocess.run(["trust", "anchor", "--store", cpath], capture_output=True, text=True, check=False)
+            return res.returncode == 0, (res.stdout or res.stderr).strip()
+
+        ca_dir = Path("/usr/local/share/ca-certificates")
+        if ca_dir.exists():
+            dest = ca_dir / "dolphin-nas.crt"
+            dest.write_bytes(cert_file.read_bytes())
+            res = subprocess.run(["update-ca-certificates"], capture_output=True, text=True, check=False)
+            return res.returncode == 0, (res.stdout or res.stderr).strip()
+
+        return False, "No supported system trust tool found"
+    except Exception as exc:
+        return False, str(exc)

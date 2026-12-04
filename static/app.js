@@ -47,9 +47,14 @@ async function initAuth() {
       $("setup-share-fields").classList.remove("hidden");
       $("pass-hint").classList.remove("hidden");
       $("auth-submit").textContent = "Create Admin & Start NAS";
+      const pathInput = document.getElementById("share-path");
+      if (pathInput && !pathInput.value && status.default_storage_path) {
+        pathInput.value = status.default_storage_path;
+      }
       $("auth-modal").classList.remove("hidden");
       return;
     }
+
     $("setup-share-fields").classList.add("hidden");
     $("pass-hint").classList.add("hidden");
     if (status.authenticated) {
@@ -1486,6 +1491,35 @@ document.getElementById("create-user-btn").addEventListener("click", async () =>
   renderUsersModal();
 });
 
+/* One-Click Windows Z:\ Drive Mapper (.bat Generator) */
+document.getElementById("download-win-mapper-btn").addEventListener("click", async () => {
+  try {
+    const t = await apiFetch("/api/admin/telemetry");
+    const primaryShare = (shares && shares.length > 0) ? shares[0].id : "";
+    const davUrl = t.webdav_url + primaryShare;
+    const batLines = [
+      "@echo off",
+      "echo Mapping Dolphin HTTPS NAS to Drive Z: ...",
+      'net use Z: "' + davUrl + '" /persistent:yes',
+      "if %errorlevel%==0 (",
+      "  echo Success! Open File Explorer -> This PC -> Drive Z:",
+      ") else (",
+      "  echo Enter your Dolphin NAS username and password when prompted.",
+      ")",
+      "pause",
+    ].join("\r\n");
+
+    const blob = new Blob([batLines], { type: "application/x-bat" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Connect-DolphinNAS-Drive-Z.bat";
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    alert(err.message);
+  }
+});
 
 initAuth();
 
