@@ -5,6 +5,18 @@
 Turn any Arch Linux, Debian/Ubuntu, Windows, or macOS computer into a zero-bloat, two-way personal cloud drive accessible from any modern web browser on your local network.
 
 ---
+## Commercial Licensing, White-Label & Turnkey Setup
+
+Dolphin HTTPS NAS is free and open-source for personal and standard GPLv3 use. For businesses, IT consultants, and OEMs, we offer commercial licensing and hands-on deployment services:
+
+- **Commercial & White-Label License ($79 one-time):** Modify branding/logos, deploy internally across unlimited company machines, or bundle Dolphin NAS into commercial hardware/software offerings without open-sourcing your proprietary customizations.
+  - 👉 **[Purchase Commercial License Online] https://curtainbug.gumroad.com/l/mebmvx  **
+- **Remote Business Setup & Drive Mapping ($150 flat fee):** Complete remote installation on your existing Windows, Linux, or macOS computer—including mapped `Z:\` network drives on office PCs, private employee sandboxes, TOTP 2FA, and automated backup schedules (zero monthly cloud fees).
+- **Turnkey Pre-Configured Mini PC Vault ($659+):** Plug-and-play office NAS appliance pre-loaded with Dolphin HTTPS NAS, backup drive, and printed quick-start guide.
+
+📩 **Sales, Invoices & Custom Quotes:** Email **`securecurtainos.bugs@gmail.com`**
+
+---
 
 ## ✨ Key Features
 
@@ -144,4 +156,7 @@ Open **`https://localhost:8443`** on the host (or **`https://<hostname>.local:84
 
 ## License
 
-Released under the **GNU General Public License v3.0 (GPL-3.0)**. Commercial support, white-label branding, and turnkey business appliance licenses are available—contact `securecurtainos.bugs@gmail.com`.
+Released under the **GNU General Public License v3.0 (GPL-3.0)**. Commercial white-label licenses are available ** https://curtainbug.gumroad.com/l/mebmvx **, or contact **`securecurtainos.bugs@gmail.com`** for turnkey deployment and custom quotes.
+
+---
+
