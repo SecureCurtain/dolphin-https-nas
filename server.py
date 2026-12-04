@@ -55,7 +55,10 @@ ph = PasswordHasher()
 BLOCKED_NAMES = {
     ".ssh", ".gnupg", ".pki", ".bashrc", ".zshrc",
     ".profile", ".config", "appdata", "certs", "data",
+    ".dolphin_users", "desktop.ini", "thumbs.db", ".ds_store",
+    "$recycle.bin", "system volume information",
 }
+
 
 SESSIONS: Dict[str, dict] = {}
 FAILED_LOGINS: Dict[str, list] = {}
@@ -183,6 +186,21 @@ def require_auth(
 def health():
     return {"status": "ok"}
 
+def get_user_sandbox_dir(cfg: dict, username: str) -> Path | None:
+    """Create and return the isolated home directory for a non-admin user."""
+    shares = cfg.get("shares", [])
+    if not shares:
+        return None
+    base_root = Path(shares[0]["path"]).expanduser().resolve()
+    safe_user = Path(username.strip()).name
+    if not safe_user or safe_user in (".", ".."):
+        return None
+    sandbox = (base_root / ".dolphin_users" / safe_user).resolve()
+    if not sandbox.is_relative_to(base_root):
+        return None
+    sandbox.mkdir(parents=True, exist_ok=True)
+    return sandbox
+
 
 @app.get("/api/auth/status")
 def auth_status(__Host_session: str | None = Cookie(default=None, alias="__Host-session")):
@@ -194,14 +212,22 @@ def auth_status(__Host_session: str | None = Cookie(default=None, alias="__Host-
         if session.get("role", "admin") == "admin":
             shares = [{"id": s["id"], "name": s["name"]} for s in cfg["shares"]]
         else:
-            user = next((u for u in cfg.get("users", []) if u.get("username") == session.get("username")), None)
+            uname = session.get("username", "")
+            user = next((u for u in cfg.get("users", []) if u.get("username") == uname), None)
             perms = (user or {}).get("permissions", {})
-            shares = [{"id": s["id"], "name": s["name"]} for s in cfg["shares"] if perms.get(s["id"], "none") != "none"]
+            if user and user.get("sandbox", True):
+                shares.append({"id": f"home_{uname}", "name": "My Private Files"})
+            shares.extend(
+                {"id": s["id"], "name": s["name"]}
+                for s in cfg["shares"]
+                if perms.get(s["id"], "none") != "none"
+            )
     return {
         "setup_complete": cfg is not None,
         "authenticated": logged_in,
         "shares": shares,
     }
+
 
 @app.post("/api/auth/setup")
 def auth_setup(payload: SetupRequest):
@@ -383,6 +409,8 @@ class CreateUserRequest(BaseModel):
     username: str
     password: str
     permissions: Dict[str, str] = {}
+    sandbox: bool = True
+
 
 
 class TotpVerifyRequest(BaseModel):
@@ -429,6 +457,18 @@ def create_user(payload: CreateUserRequest, session: dict = Depends(require_auth
         "permissions": payload.permissions,
         "totp_secret": "",
     })
+    if payload.sandbox:
+        get_user_sandbox_dir(cfg, uname)
+
+    cfg.setdefault("users", []).append({
+        "username": uname,
+        "password_hash": ph.hash(payload.password),
+        "role": "user",
+        "sandbox": payload.sandbox,
+        "permissions": payload.permissions,
+        "totp_secret": "",
+    })
+ 
     save_config(cfg)
     log_audit("USER_CREATED", "-", f"User={uname}")
     return {"status": "created"}

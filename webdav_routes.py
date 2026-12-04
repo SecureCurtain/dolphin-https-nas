@@ -10,7 +10,7 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
-from server import BLOCKED_NAMES, load_config, log_audit, safe_resolve_path
+from server import BLOCKED_NAMES, find_user_record, get_user_sandbox_dir, load_config, log_audit, safe_resolve_path
 
 router = APIRouter(prefix="/webdav")
 ph = PasswordHasher()
@@ -21,8 +21,8 @@ DAV_METHODS = [
 ]
 
 
-def authenticate_webdav(request: Request) -> dict:
-    """Authenticate standard HTTP Basic Auth over HTTPS for native OS WebDAV clients."""
+def authenticate_webdav(request: Request) -> tuple[dict, dict]:
+    """Authenticate standard HTTP Basic Auth over HTTPS for admin or sandboxed users."""
     auth_header = request.headers.get("Authorization", "")
     if not auth_header.startswith("Basic "):
         raise HTTPException(
@@ -37,7 +37,8 @@ def authenticate_webdav(request: Request) -> dict:
         raise HTTPException(status_code=401, detail="Invalid Basic auth header")
 
     cfg = load_config()
-    if not cfg.get("setup_complete") or username != cfg.get("username"):
+    user_rec = find_user_record(cfg, username) if cfg else None
+    if not cfg or not user_rec:
         client_ip = request.client.host if request.client else "-"
         log_audit("WEBDAV_AUTH_FAILED", client_ip, f"User={username}")
         raise HTTPException(
@@ -46,7 +47,7 @@ def authenticate_webdav(request: Request) -> dict:
             headers={"WWW-Authenticate": 'Basic realm="Dolphin HTTPS NAS WebDAV"'},
         )
     try:
-        ph.verify(cfg["password_hash"], password)
+        ph.verify(user_rec["password_hash"], password)
     except VerifyMismatchError:
         client_ip = request.client.host if request.client else "-"
         log_audit("WEBDAV_AUTH_FAILED", client_ip, f"User={username}")
@@ -55,55 +56,43 @@ def authenticate_webdav(request: Request) -> dict:
             detail="Invalid credentials",
             headers={"WWW-Authenticate": 'Basic realm="Dolphin HTTPS NAS WebDAV"'},
         )
-    return cfg
+    return cfg, user_rec
 
 
-def resolve_dav_path(cfg: dict, sub_path: str) -> tuple[str | None, Path | None]:
-    """Map /webdav/<share_id>/<rel_path> onto a configured share root."""
+def resolve_dav_path(cfg: dict, user_rec: dict, sub_path: str, write_required: bool = False) -> tuple[str | None, Path | None]:
+    """Map /webdav/<share_id>/<rel_path> with strict per-user sandbox & RBAC enforcement."""
     clean = sub_path.strip("/")
     if not clean:
         return None, None
     parts = clean.split("/", 1)
     share_id = parts[0]
     rel = parts[1] if len(parts) > 1 else ""
+    role = user_rec.get("role", "admin")
+    uname = user_rec["username"]
+
+    if share_id.startswith("home_"):
+        if role != "admin" and (share_id != f"home_{uname}" or not user_rec.get("sandbox", True)):
+            raise HTTPException(status_code=403, detail="Access denied to another user's sandbox")
+        sandbox = get_user_sandbox_dir(cfg, share_id[len("home_"):])
+        if not sandbox:
+            raise HTTPException(status_code=404, detail="Sandbox not found")
+        return share_id, safe_resolve_path(str(sandbox), rel)
+
+    if role != "admin":
+        perm = user_rec.get("permissions", {}).get(share_id, "none")
+        if perm == "none":
+            raise HTTPException(status_code=403, detail="No access to this share")
+        if write_required and perm != "write":
+            raise HTTPException(status_code=403, detail="Read-only access on this share")
+
     share_map = {s["id"]: s["path"] for s in cfg.get("shares", [])}
     if share_id not in share_map:
         raise HTTPException(status_code=404, detail="Share not found")
     return share_id, safe_resolve_path(share_map[share_id], rel)
 
-
-def _prop_xml(href: str, display_name: str, is_dir: bool, size: int, mtime: float) -> ET.Element:
-    resp = ET.Element("{DAV:}response")
-    ET.SubElement(resp, "{DAV:}href").text = href
-    propstat = ET.SubElement(resp, "{DAV:}propstat")
-    prop = ET.SubElement(propstat, "{DAV:}prop")
-    ET.SubElement(prop, "{DAV:}displayname").text = display_name
-    res_type = ET.SubElement(prop, "{DAV:}resourcetype")
-    if is_dir:
-        ET.SubElement(res_type, "{DAV:}collection")
-    else:
-        ET.SubElement(prop, "{DAV:}getcontentlength").text = str(size)
-    last_mod = dt.datetime.fromtimestamp(mtime, tz=dt.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
-    ET.SubElement(prop, "{DAV:}getlastmodified").text = last_mod
-    ET.SubElement(propstat, "{DAV:}status").text = "HTTP/1.1 200 OK"
-    return resp
-
-
-@router.api_route("/{full_path:path}", methods=DAV_METHODS)
-async def handle_webdav(full_path: str, request: Request):
-    method = request.method.upper()
-    if method == "OPTIONS":
-        return Response(
-            status_code=200,
-            headers={
-                "DAV": "1, 2",
-                "Allow": ", ".join(DAV_METHODS),
-                "MS-Author-Via": "DAV",
-            },
-        )
-
-    cfg = authenticate_webdav(request)
-    share_id, target = resolve_dav_path(cfg, full_path)
+    is_write = method in ("PUT", "MKCOL", "DELETE", "MOVE", "COPY")
+    cfg, user_rec = authenticate_webdav(request)
+    share_id, target = resolve_dav_path(cfg, user_rec, full_path, write_required=is_write)
 
     if method == "PROPFIND":
         depth = request.headers.get("Depth", "1")
@@ -177,7 +166,7 @@ async def handle_webdav(full_path: str, request: Request):
         dest_rel = urllib.parse.unquote(dest_url.path)
         if not dest_rel.startswith("/webdav/"):
             raise HTTPException(status_code=400, detail="Invalid Destination header")
-        _, dest_target = resolve_dav_path(cfg, dest_rel[len("/webdav/"):])
+        _, dest_target = resolve_dav_path(cfg, user_rec, dest_rel[len("/webdav/"):], write_required=True)
         if dest_target is None or not target.exists():
             raise HTTPException(status_code=404, detail="Source or destination missing")
         dest_target.parent.mkdir(parents=True, exist_ok=True)

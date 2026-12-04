@@ -1415,7 +1415,8 @@ async function renderUsersModal() {
       const row = document.createElement("div");
       row.className = "share-row";
       const info = document.createElement("span");
-      info.textContent = u.username + " (" + Object.values(u.permissions || {}).join(", ") + ")";
+      const permLabels = Object.values(u.permissions || {}).filter((p) => p !== "none");
+      info.textContent = u.username + " (" + (permLabels.length ? permLabels.join(", ") : "Private Sandbox Only") + ")";
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn-danger";
@@ -1471,17 +1472,20 @@ document.getElementById("create-user-btn").addEventListener("click", async () =>
   const password = document.getElementById("new-user-pass").value;
   const level = document.getElementById("new-user-perm").value;
   const permissions = {};
-  shares.forEach((s) => { permissions[s.id] = level; });
+  shares.forEach((s) => {
+    permissions[s.id] = level === "sandbox" ? "none" : level;
+  });
 
   await apiFetch("/api/admin/users", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password, permissions }),
+    body: JSON.stringify({ username, password, permissions, sandbox: true }),
   });
   document.getElementById("new-user-name").value = "";
   document.getElementById("new-user-pass").value = "";
   renderUsersModal();
 });
+
 
 initAuth();
 

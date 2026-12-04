@@ -85,3 +85,63 @@ python server.py
 ## 📄 License
 
 Distributed under the **GNU General Public License v3.0 (GPL-3.0)**.
+# Dolphin HTTPS NAS (`v2.0.0`)
+
+A lightweight, cross-platform, self-hosted **HTTPS Network Attached Storage (NAS)** server featuring a dark **KDE Dolphin** web interface, native **WebDAV** drive mounting, zero-config **`.local` mDNS** discovery, automated backups, file versioning, multi-user RBAC, and **TOTP Two-Factor Authentication (2FA)**—with **zero external CDNs** and **zero cloud dependencies**.
+
+---
+
+## Core Features
+
+### KDE Dolphin Web Interface
+- **Breeze Dark File Manager:** Icons & Details views, breadcrumb navigation, real-time filter, and recursive subfolder search (`*.py`, wildcards).
+- **Split-Pane (`F3`) Transfers:** Side-by-side dual-pane browser for instant cross-drive Copy and Move operations.
+- **Multi-Select & Desktop Hotkeys:** Checkbox batch bar (`Download .zip`, `Copy -> Split`, `Move -> Split`, `Trash Selected`) plus native hotkeys (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A`, `F2`, `Delete`, `Backspace`, `F5`).
+- **Built-In Media, Docs & Code Tools:**
+  - **HTTP Range Media Player** with continuous audio playlist queue (`Prev` / `Next` / auto-advance).
+  - **In-Browser PDF Viewer** and **Markdown Renderer** with one-click switch to raw editing.
+  - **16 MB Code & Text Editor** with automatic version snapshots before saving.
+  - **Archive Tools & Verification:** Right-click `.zip` compression, `.zip`/`.tar.gz` extraction, and one-click **SHA-256 / MD5** checksum calculation.
+
+### Native OS & Mobile Mounting
+- **Zero-Config `.local` Access:** Connect from any device on your LAN at `https://<hostname>.local:8443`—no router static-IP setup required.
+- **Built-In HTTPS WebDAV (`/webdav/`):** Mount your NAS directly as a native drive (`Z:\` in Windows File Explorer, `webdavs://<hostname>.local:8443/webdav/` in KDE Dolphin, or macOS Finder).
+- **Progressive Web App (PWA):** Installable as a standalone app on Android, iOS, Windows, and Linux.
+
+### Reliability & Automated Backups
+- **Safe Trash Bin & Restore:** Deleted files move to `.dolphin_trash` per share with one-click restore.
+- **Automatic File Versioning:** Keeps the last 5 timestamped snapshots in `.dolphin_versions` whenever files are overwritten or edited.
+- **Scheduled Mirror Backups:** Automated background folder-to-folder sync jobs across drives with manual `Run Now` triggers.
+
+### Zero-Trust LAN Security
+- **Auto-Renewing 4096-Bit RSA TLS:** Automatically generates and refreshes SAN certificates whenever your host LAN IP or `.local` hostname changes.
+- **Multi-User RBAC & TOTP 2FA:** Admin and standard user accounts with per-share `Read-Only`, `Read/Write`, or `No Access` permissions, plus RFC 6238 authenticator-app 2FA.
+- **Expiring Share Links & Upload Drop-Boxes:** Generate time-limited, PIN-protected file download links (`/s/...`) or upload-only folder drop-boxes (`/drop/...`) that persist across restarts.
+- **Live Telemetry & Security Audit Log:** Real-time CPU, RAM, uptime, active session revocation, and append-only login/share audit logs.
+
+---
+
+## Quick Installation
+
+Download the latest **`v2.0.0`** package for your operating system from the [Releases](https://github.com) page:
+
+- **Windows 10/11:** Run `DolphinNAS-2.0.0-Windows-Setup.exe` (automatically configures LAN-only Windows Firewall rules and startup task).
+- **Arch Linux:**
+  ```bash
+  sudo pacman -U dolphin-nas-2.0.0-1-x86_64.pkg.tar.zst
+  dolphin-nas --apply-firewall --install-service
+  ```
+- **Debian / Ubuntu:**
+  ```bash
+  sudo apt install ./dolphin-nas_2.0.0_amd64.deb
+  dolphin-nas --apply-firewall --install-service
+  ```
+- **macOS:** Open `DolphinNAS-2.0.0-macOS.dmg` and drag `DolphinNAS.app` to Applications.
+
+Open **`https://localhost:8443`** on the host (or **`https://<hostname>.local:8443`** from another device on your Wi-Fi) to create your admin account and add your storage folders.
+
+---
+
+## License
+
+Released under the **GNU General Public License v3.0 (GPL-3.0)**. Commercial support, white-label branding, and turnkey business appliance licenses are available—contact `securecurtainos.bugs@gmail.com`.

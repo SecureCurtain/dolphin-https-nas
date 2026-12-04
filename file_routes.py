@@ -14,9 +14,50 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from pydantic import BaseModel
 
-from server import BLOCKED_NAMES, load_config, require_auth, safe_resolve_path
+from server import BLOCKED_NAMES, get_user_sandbox_dir, load_config, log_audit, require_auth, safe_resolve_path
 
-router = APIRouter(prefix="/api/files", dependencies=[Depends(require_auth)])
+async def enforce_share_rbac(request: Request, session: dict = Depends(require_auth)) -> None:
+    if session.get("role", "admin") == "admin":
+        return
+
+    uname = session.get("username", "")
+    share_id = request.query_params.get("share", "")
+    dest_share = ""
+
+    if not share_id and request.method in ("POST", "PUT", "DELETE"):
+        ctype = request.headers.get("content-type", "")
+        if "application/json" in ctype:
+            try:
+                data = await request.json()
+                if isinstance(data, dict):
+                    share_id = str(data.get("share", ""))
+                    dest_share = str(data.get("dest_share", ""))
+            except Exception:
+                pass
+        elif "multipart/form-data" in ctype or "application/x-www-form-urlencoded" in ctype:
+            try:
+                form = await request.form()
+                share_id = str(form.get("share", ""))
+            except Exception:
+                pass
+
+    cfg = load_config()
+    user = next((u for u in cfg.get("users", []) if u.get("username") == uname), None)
+    perms = (user or {}).get("permissions", {})
+    is_write = request.method in ("POST", "PUT", "DELETE") and not request.url.path.endswith("/batch/zip")
+
+    for sid in filter(None, [share_id, dest_share]):
+        if sid.startswith("home_"):
+            if sid != f"home_{uname}" or not (user and user.get("sandbox", True)):
+                raise HTTPException(status_code=403, detail="Access denied to another user's sandbox")
+        else:
+            perm = perms.get(sid, "none")
+            if perm == "none":
+                raise HTTPException(status_code=403, detail="No access to this share")
+            if is_write and perm != "write":
+                raise HTTPException(status_code=403, detail="Read-only access on this share")
+
+router = APIRouter(prefix="/api/files", dependencies=[Depends(require_auth), Depends(enforce_share_rbac)])
 CHUNK_SIZE = 1024 * 1024  # 1 MB streaming chunks
 
 
@@ -32,10 +73,18 @@ class RenameMoveCopyAction(BaseModel):
     dest_path: str
 
 
-def resolve_share_target(share_id: str, rel_path: str = "") -> Path:
+def resolve_share_target(share_id: str, rel_path: str) -> Path:
     cfg = load_config()
     if not cfg:
-        raise HTTPException(status_code=400, detail="NAS is not configured")
+        raise HTTPException(status_code=400, detail="Server setup incomplete")
+
+    if share_id.startswith("home_"):
+        uname = share_id[len("home_"):]
+        sandbox = get_user_sandbox_dir(cfg, uname)
+        if not sandbox:
+            raise HTTPException(status_code=404, detail="User sandbox not found")
+        return safe_resolve_path(str(sandbox), rel_path)
+
     share_map = {s["id"]: s["path"] for s in cfg.get("shares", [])}
     if share_id not in share_map:
         raise HTTPException(status_code=404, detail="Unknown storage share")

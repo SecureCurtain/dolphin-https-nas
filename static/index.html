@@ -210,9 +210,10 @@
       <div class="add-share-grid">
         <input type="text" id="new-user-name" placeholder="Username">
         <input type="password" id="new-user-pass" placeholder="Password (14+ chars)">
-        <select id="new-user-perm" class="full-select">
-          <option value="read">All Shares: Read-Only</option>
-          <option value="write">All Shares: Read / Write</option>
+        <select id="new-user-perm" class="full-select"></select>                        
+          <option value="sandbox">Private Sandbox Only (Zero Shared Drives)</option>
+          <option value="read">Private Sandbox + All Shares (Read-Only)</option>
+          <option value="write">Private Sandbox + All Shares (Read / Write)</option>
         </select>
         <button type="button" id="create-user-btn" class="btn-primary">Add User</button>
       </div>
