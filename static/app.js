@@ -1491,20 +1491,34 @@ document.getElementById("create-user-btn").addEventListener("click", async () =>
   renderUsersModal();
 });
 
-/* One-Click Windows Z:\ Drive Mapper (.bat Generator) */
+/* One-Click Windows Z:\ Drive Mapper (.bat Generator with Auto-Cert & WebClient) */
 document.getElementById("download-win-mapper-btn").addEventListener("click", async () => {
   try {
     const t = await apiFetch("/api/admin/telemetry");
     const primaryShare = (shares && shares.length > 0) ? shares[0].id : "";
+    const baseUrl = t.local_url.replace(/\/$/, "");
     const davUrl = t.webdav_url + primaryShare;
     const batLines = [
       "@echo off",
-      "echo Mapping Dolphin HTTPS NAS to Drive Z: ...",
+      "net session >nul 2>&1",
+      "if %errorlevel% neq 0 (",
+      '  powershell -Command "Start-Process \'%~f0\' -Verb RunAs"',
+      "  exit /b",
+      ")",
+      "echo [1/3] Trusting Dolphin NAS HTTPS certificate...",
+      'curl.exe -k -s "' + baseUrl + '/api/tls/cert.pem" -o "%TEMP%\\dolphin-nas-cert.pem"',
+      'certutil -addstore -f "Root" "%TEMP%\\dolphin-nas-cert.pem" >nul',
+      "echo [2/3] Starting Windows WebClient service...",
+      "sc config WebClient start= auto >nul 2>&1",
+      "net start WebClient >nul 2>&1",
+      "echo [3/3] Mapping Dolphin HTTPS NAS to Drive Z: ...",
       'net use Z: "' + davUrl + '" /persistent:yes',
       "if %errorlevel%==0 (",
-      "  echo Success! Open File Explorer -> This PC -> Drive Z:",
+      "  echo.",
+      "  echo SUCCESS! Open File Explorer -> This PC -> Drive Z:",
       ") else (",
-      "  echo Enter your Dolphin NAS username and password when prompted.",
+      "  echo.",
+      "  echo Tip: If prompted, enter your Dolphin NAS username and password.",
       ")",
       "pause",
     ].join("\r\n");
@@ -1520,6 +1534,7 @@ document.getElementById("download-win-mapper-btn").addEventListener("click", asy
     alert(err.message);
   }
 });
+
 
 initAuth();
 

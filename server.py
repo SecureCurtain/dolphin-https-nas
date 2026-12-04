@@ -527,6 +527,13 @@ def disable_2fa(session: dict = Depends(require_auth)):
     log_audit("2FA_DISABLED", "-", f"User={uname}")
     return {"status": "disabled"}
 
+@app.get("/api/tls/cert.pem")
+def download_public_cert():
+    cert_file = DATA_ROOT / "certs" / "cert.pem"
+    if not cert_file.exists():
+        raise HTTPException(status_code=404, detail="Certificate not generated yet")
+    return FileResponse(path=cert_file, filename="dolphin-nas-cert.pem", media_type="application/x-pem-file")
+
 @app.get("/api/admin/telemetry")
 def get_system_telemetry(request: Request, session: dict = Depends(require_auth)):
     dns_names = get_local_dns_names()
