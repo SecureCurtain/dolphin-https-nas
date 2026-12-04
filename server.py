@@ -177,7 +177,7 @@ def safe_resolve_path(share_root: str, rel_path: str = "") -> Path:
 
 
 def require_auth(
-    __Host_session: str | None = Cookie(default=None, alias="__Host-session"),
+    __Host_session: str | None = Cookie(default=None, alias="dolphin_session"),
     x_csrf_token: str | None = Header(default=None),
     request: Request = None,
 ):
@@ -216,7 +216,7 @@ def get_user_sandbox_dir(cfg: dict, username: str) -> Path | None:
 
 
 @app.get("/api/auth/status")
-def auth_status(__Host_session: str | None = Cookie(default=None, alias="__Host-session")):
+def auth_status(__Host_session: str | None = Cookie(default=None, alias="dolphin_session")):
     cfg = load_config()
     session = SESSIONS.get(__Host_session) if __Host_session else None
     logged_in = session is not None
@@ -347,7 +347,7 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
     }
 
     response.set_cookie(
-        key="__Host-session",
+        key="dolphin_session",
         value=token,
         httponly=True,
         secure=True,
@@ -361,11 +361,11 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
 @app.post("/api/auth/logout")
 def auth_logout(
     response: Response,
-    __Host_session: str | None = Cookie(default=None, alias="__Host-session"),
+    __Host_session: str | None = Cookie(default=None, alias="dolphin_session"),
 ):
     if __Host_session:
         SESSIONS.pop(__Host_session, None)
-    response.delete_cookie("__Host-session", path="/")
+    response.delete_cookie("dolphin_session", path="/")
     return {"status": "logged_out"}
 
 
@@ -575,7 +575,7 @@ def get_audit_logs(session: dict = Depends(require_auth)):
 
 @app.get("/api/admin/sessions")
 def list_active_sessions(request: Request, session: dict = Depends(require_auth)):
-    current_sid = request.cookies.get("__Host-session", "")
+    current_sid = request.cookies.get("dolphin_session", "")
     now = time.time()
     out = []
     for sid, data in list(SESSIONS.items()):
