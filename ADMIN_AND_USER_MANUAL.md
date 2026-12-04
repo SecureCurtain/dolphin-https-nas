@@ -1,4 +1,4 @@
-# Dolphin HTTPS NAS (`v2.2.0`) — Complete Administrator & User Manual
+# Dolphin HTTPS NAS (`v2.3.0`) — Complete Administrator & User Manual
 
 Welcome to **Dolphin HTTPS NAS**—a private, self-hosted file server that turns any Windows, Linux, or macOS computer into an encrypted Network Attached Storage (NAS) vault with **zero monthly cloud fees**, **zero external CDNs**, and **zero router configuration**.
 
@@ -7,27 +7,27 @@ Welcome to **Dolphin HTTPS NAS**—a private, self-hosted file server that turns
 ## Part 1: "2nd-Grader Easy" Installation & First-Time Setup
 
 ### 1. Install on Your Host Computer
-Download the **`v2.2.0`** installer matching your host computer from the [GitHub Releases](https://github.com) page:
+Download the **`v2.3.0`** installer matching your host computer from the [GitHub Releases](https://github.com) page:
 
 - **Windows 10 / 11:**
-  1. Double-click **`DolphinNAS-2.2.0-Windows-Setup.exe`**.
+  1. Double-click **`DolphinNAS-2.3.0-Windows-Setup.exe`**.
   2. Check **"Create a desktop shortcut"** if desired.
   3. On the final screen, leave **"Trust local HTTPS certificate, configure LAN firewall, and start NAS on login"** checked and click **Finish**.
   4. Your default web browser will open automatically to **`https://localhost:8443`** with a trusted green padlock.
 - **Arch Linux:**
   ```bash
-  sudo pacman -U dolphin-nas-2.2.0-1-x86_64.pkg.tar.zst
+  sudo pacman -U dolphin-nas-2.3.0-1-x86_64.pkg.tar.zst
   sudo systemctl enable --now avahi-daemon
   sudo dolphin-nas --trust-cert --apply-firewall --install-service
   ```
 - **Debian / Ubuntu:**
   ```bash
-  sudo apt install ./dolphin-nas_2.2.0_amd64.deb
+  sudo apt install ./dolphin-nas_2.3.0_amd64.deb
   sudo systemctl enable --now avahi-daemon
   sudo dolphin-nas --trust-cert --apply-firewall --install-service
   ```
 - **macOS:**
-  1. Open **`DolphinNAS-2.2.0-macOS.dmg`** and drag **DolphinNAS.app** into **Applications**.
+  1. Open **`DolphinNAS-2.3.0-macOS.dmg`** and drag **DolphinNAS.app** into **Applications**.
   2. Launch **DolphinNAS**—your browser will open automatically to **`https://localhost:8443`**.
 
 ### 2. First-Time Account & Storage Setup (Takes 30 Seconds)
@@ -48,13 +48,26 @@ You do **not** need to log into your router or assign static IP addresses:
 
 ## Part 2: Mounting Your NAS as a Native Drive (`Z:\` / Finder / Dolphin)
 
-Browse, edit, and save files straight from your computer's normal file manager without opening a web browser.
+Browse, edit, and save files straight from your computer's normal file manager without opening a web browser. Every OS mapper automatically downloads and trusts your NAS's **Local Root CA (`rootCA.pem`)** out of the box.
 
 ### Windows 10 / 11 File Explorer — One-Click `Z:\` Drive Mapper
-1. From the Windows PC you want to map, open Dolphin NAS in your browser and click **System** in the top toolbar.
-2. Click the blue **`Download Windows Z:\ Drive Mapper (.bat)`** button.
-3. Double-click the downloaded **`Connect-DolphinNAS-Drive-Z.bat`** file.
-4. Type your Dolphin NAS username and password when Windows asks—**Drive `Z:`** will immediately appear under **This PC** and reconnect automatically on future logins.
+1. From the Windows PC you want to map, open Dolphin NAS in your browser (`https://<hostname>.local:8443`) and click **System** in the top toolbar.
+2. Click **`Windows Z:\ Mapper (.bat)`**.
+3. Double-click the downloaded **`Connect-DolphinNAS-Drive-Z.bat`** file (and click **Yes** when Windows asks for Administrator permission).
+4. The script automatically installs the Local Root CA certificate, installs **WinFsp & Rclone** (via `winget`) if not already present, asks for your Dolphin NAS username and password, and mounts **Drive `Z:`** under **This PC**.
+
+### Linux (Arch, Debian, Ubuntu) — One-Click Drive Mapper (`.sh`)
+1. Open Dolphin NAS in your browser (`https://<hostname>.local:8443`), click **System** → **`Linux Drive Mapper (.sh)`**.
+2. Open a terminal in your `Downloads` folder and run:
+   ```bash
+   chmod +x Connect-DolphinNAS-Linux.sh && ./Connect-DolphinNAS-Linux.sh
+   ```
+3. The script trusts your Local Root CA (`trust anchor` on Arch or `update-ca-certificates` on Debian/Ubuntu) and opens `webdavs://<hostname>.local:8443/webdav/` directly in your file manager.
+
+### macOS Finder — One-Click Drive Mapper (`.command`)
+1. Open Dolphin NAS in Safari/Chrome (`https://<hostname>.local:8443`), click **System** → **`macOS Drive Mapper (.command)`**.
+2. Double-click **`Connect-DolphinNAS-macOS.command`** (or run `chmod +x ~/Downloads/Connect-DolphinNAS-macOS.command && open ~/Downloads/Connect-DolphinNAS-macOS.command`).
+3. The script adds your Local Root CA to the macOS System Keychain and connects **Finder** automatically.
 
 ### KDE Dolphin (Arch / Linux)
 1. Open **Dolphin** and press **`Ctrl + L`** to focus the address bar.
@@ -157,3 +170,7 @@ All settings live inside the **`data/`** folder next to the Dolphin NAS applicat
 
 ### Q9: How do I get a Commercial / White-Label License or Paid Remote Setup?
 Dolphin HTTPS NAS is licensed under **GNU GPLv3** for personal and standard open-source use. If you want to customize branding/logos, deploy across a business without GPL source-disclosure requirements, or book a hands-on remote setup session, email **`securecurtainos.bugs@gmail.com`** or visit our Commercial License page linked in `README.md`.
+
+### Q10: How do I force-stop Dolphin NAS on Windows or Linux if a terminal window hangs on shutdown?
+- **Windows (Installed `.exe`):** Open PowerShell or Command Prompt and run `taskkill /F /IM DolphinNAS.exe` (or `taskkill /F /IM python.exe` if running from Python source).
+- **Linux (systemd user service):** Run `systemctl --user stop dolphin-nas` (or `pkill -9 -f DolphinNAS`).

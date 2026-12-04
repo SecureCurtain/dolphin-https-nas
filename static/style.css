@@ -742,3 +742,67 @@ button:disabled {
   font-size: 0.9rem;
   word-break: break-all;
 }
+
+/* Phase 3: Responsive Window Scaling for Half-Screen & Narrow Browser Windows */
+.toolbar,
+.breadcrumb-bar,
+.toolbar-group {
+  flex-wrap: wrap;
+}
+
+.workspace {
+  min-width: 0;
+}
+
+.pane,
+.file-view {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+@media (max-width: 1100px) {
+  .toolbar {
+    height: auto;
+    min-height: 44px;
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .search-input {
+    width: 160px;
+    min-width: 110px;
+    flex: 1 1 140px;
+  }
+
+  .sidebar {
+    width: 170px;
+    min-width: 150px;
+  }
+}
+
+@media (max-width: 780px) {
+  .main-container,
+  .app-body {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    max-height: 150px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    overflow-y: auto;
+  }
+
+  .split-container,
+  .panes-container {
+    flex-direction: column;
+  }
+
+  .modal-card {
+    width: 94vw;
+    max-width: 94vw;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+}

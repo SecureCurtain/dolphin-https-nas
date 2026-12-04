@@ -528,10 +528,10 @@ def disable_2fa(session: dict = Depends(require_auth)):
 
 @app.get("/api/tls/cert.pem")
 def download_public_cert():
-    cert_file = DATA_ROOT / "certs" / "cert.pem"
-    if not cert_file.exists():
-        raise HTTPException(status_code=404, detail="Certificate not generated yet")
-    return FileResponse(path=cert_file, filename="dolphin-nas-cert.pem", media_type="application/x-pem-file")
+    ca_file = DATA_ROOT / "certs" / "rootCA.pem"
+    if not ca_file.exists():
+        raise HTTPException(status_code=404, detail="Root CA certificate not generated yet")
+    return FileResponse(path=ca_file, filename="dolphin-nas-rootCA.pem", media_type="application/x-pem-file")
 
 @app.get("/api/admin/telemetry")
 def get_system_telemetry(request: Request, session: dict = Depends(require_auth)):
@@ -713,9 +713,12 @@ async def dropbox_upload(
     return f"<html><body style='background:#1b1e20;color:#eff0f1;font-family:sans-serif;padding:40px'><h2>Uploaded {saved} file(s) to {entry['name']}!</h2><p>You may close this window.</p></body></html>"
 
 
-@app.api_route("/", methods=["OPTIONS", "PROPFIND"])
-def root_webdav_probe(request: Request):
-    if request.method.upper() == "OPTIONS":
+@app.api_route("/", methods=["GET", "HEAD", "OPTIONS", "PROPFIND"])
+def root_handler(request: Request):
+    method = request.method.upper()
+    if method in ("GET", "HEAD"):
+        return RedirectResponse(url="/static/index.html")
+    if method == "OPTIONS":
         return Response(
             status_code=200,
             headers={
@@ -783,6 +786,7 @@ if __name__ == "__main__":
         port=args.port,
         ssl_certfile=str(cert_file),
         ssl_keyfile=str(key_file),
+        timeout_graceful_shutdown=2,
     )
 
 
