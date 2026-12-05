@@ -66,6 +66,7 @@ def _ensure_root_ca(cdir: Path) -> tuple[x509.Certificate, rsa.RSAPrivateKey, Pa
         x509.NameAttribute(NameOID.COMMON_NAME, f"Dolphin NAS Local Root CA ({host_label}-{uid})"),
     ])
 
+
     ca_cert = (
         x509.CertificateBuilder()
         .subject_name(ca_subject)

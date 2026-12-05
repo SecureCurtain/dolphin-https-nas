@@ -85,10 +85,20 @@ def resolve_dav_path(cfg: dict, user_rec: dict, sub_path: str, write_required: b
         if write_required and perm != "write":
             raise HTTPException(status_code=403, detail="Read-only access on this share")
 
-    share_map = {s["id"]: s["path"] for s in cfg.get("shares", [])}
-    if share_id not in share_map:
+    matched = next(
+        (s for s in cfg.get("shares", []) if s["id"] == share_id or s["name"] == share_id),
+        None,
+    )
+    if not matched:
         raise HTTPException(status_code=404, detail="Share not found")
-        return share_id, safe_resolve_path(share_map[share_id], rel)
+    real_id = matched["id"]
+    if role != "admin":
+        perm = user_rec.get("permissions", {}).get(real_id, "none")
+        if perm == "none":
+            raise HTTPException(status_code=403, detail="No access to this share")
+        if write_required and perm != "write":
+            raise HTTPException(status_code=403, detail="Read-only access on this share")
+    return real_id, safe_resolve_path(matched["path"], rel)
 
 def _prop_xml(href: str, display_name: str, is_dir: bool, size: int, mtime: float) -> ET.Element:
     resp = ET.Element("{DAV:}response")
@@ -112,7 +122,7 @@ def _prop_xml(href: str, display_name: str, is_dir: bool, size: int, mtime: floa
 
 @router.api_route(
     "/{full_path:path}",
-    methods=["OPTIONS", "PROPFIND", "GET", "HEAD", "PUT", "MKCOL", "DELETE", "MOVE", "COPY"],
+    methods=["LOCK", "UNLOCK","OPTIONS", "PROPFIND", "GET", "HEAD", "PUT", "MKCOL", "DELETE", "MOVE", "COPY"],
 )
 async def handle_webdav(request: Request, full_path: str = ""):
     method = request.method.upper()
@@ -138,12 +148,22 @@ async def handle_webdav(request: Request, full_path: str = ""):
 
         if target is None:
             multistatus.append(_prop_xml("/webdav/", "DolphinNAS", True, 0, dt.datetime.now().timestamp()))
-            if depth != "0":
-                for s in cfg.get("shares", []):
-                    s_root = Path(s["path"]).expanduser().resolve()
-                    mtime = s_root.stat().st_mtime if s_root.exists() else dt.datetime.now().timestamp()
-                    href = f"/webdav/{urllib.parse.quote(s['id'])}/"
-                    multistatus.append(_prop_xml(href, s["name"], True, 0, mtime))
+        if depth != "0":
+            role = user_rec.get("role", "admin")
+            uname = user_rec["username"]
+            if role != "admin" and user_rec.get("sandbox", True):
+                sb = get_user_sandbox_dir(cfg, uname)
+                if sb and sb.exists():
+                        multistatus.append(_prop_xml(f"/webdav/home_{urllib.parse.quote(uname)}/", "My Private Files", True, 0, sb.stat().st_mtime))
+            perms = user_rec.get("permissions", {})
+            for s in cfg.get("shares", []):
+                if role != "admin" and perms.get(s["id"], "none") == "none":
+                        continue
+                s_root = Path(s["path"]).expanduser().resolve()
+                mtime = s_root.stat().st_mtime if s_root.exists() else dt.datetime.now().timestamp()
+                href = f"/webdav/{urllib.parse.quote(s['name'])}/"
+                multistatus.append(_prop_xml(href, s["name"], True, 0, mtime))
+
         else:
             if not target.exists():
                 raise HTTPException(status_code=404, detail="Not found")

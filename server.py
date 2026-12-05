@@ -526,6 +526,46 @@ def disable_2fa(session: dict = Depends(require_auth)):
     log_audit("2FA_DISABLED", "-", f"User={uname}")
     return {"status": "disabled"}
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+@app.post("/api/auth/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    session: dict = Depends(require_auth),
+):
+    if len(payload.new_password) < 14:
+        raise HTTPException(status_code=400, detail="New password must be at least 14 characters")
+
+    cfg = load_config()
+    if not cfg:
+        raise HTTPException(status_code=400, detail="Server setup incomplete")
+
+    uname = session["username"]
+    user_rec = find_user_record(cfg, uname)
+    if not user_rec:
+        raise HTTPException(status_code=404, detail="User account not found")
+
+    try:
+        ph.verify(user_rec["password_hash"], payload.current_password)
+    except VerifyMismatchError:
+        client_ip = request.client.host if request.client else "-"
+        log_audit("PASSWORD_CHANGE_FAILED", client_ip, f"User={uname}")
+        raise HTTPException(status_code=401, detail="Current password is incorrect")
+
+    new_hash = ph.hash(payload.new_password)
+    if uname == cfg.get("username"):
+        cfg["password_hash"] = new_hash
+    else:
+        user_rec["password_hash"] = new_hash
+    save_config(cfg)
+    client_ip = request.client.host if request.client else "-"
+    log_audit("PASSWORD_CHANGED", client_ip, f"User={uname}")
+    return {"status": "ok"}
+
 @app.get("/api/tls/cert.pem")
 def download_public_cert():
     ca_file = DATA_ROOT / "certs" / "rootCA.pem"
