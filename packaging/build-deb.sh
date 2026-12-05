@@ -20,6 +20,13 @@ EOF
 cat << 'EOF' > "$PKG_DIR/DEBIAN/postinst"
 #!/usr/bin/env bash
 set -e
+mkdir -p /etc/systemd/system/avahi-daemon.service.d
+cat << 'INNER_EOF' > /etc/systemd/system/avahi-daemon.service.d/restart.conf
+[Service]
+Restart=always
+RestartSec=2
+INNER_EOF
+systemctl daemon-reload >/dev/null 2>&1 || true
 systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
 /usr/bin/dolphin-nas --trust-cert --apply-firewall --no-browser >/dev/null 2>&1 || true
 EOF

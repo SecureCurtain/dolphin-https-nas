@@ -1505,63 +1505,90 @@ function triggerScriptDownload(filename, content, mime) {
 document.getElementById("download-win-mapper-btn").addEventListener("click", () => {
   const baseUrl = window.location.origin;
   const davUrl = baseUrl + "/webdav/";
+  const hostTag = (window.location.hostname || "local").replace(/[^a-zA-Z0-9.-]/g, "_");
   const batLines = [
     "@echo off",
-    "title Dolphin HTTPS NAS - Drive Z: Connector",
+    "setlocal EnableDelayedExpansion",
+    "title Dolphin HTTPS NAS (" + hostTag + ") - Network Drive Connector",
+    "set DRIVE_LETTER=",
+    "for %%L in (Z Y X W V U T S R Q P O N M) do (",
+    '  if not exist "%%L:\\" if not defined DRIVE_LETTER set DRIVE_LETTER=%%L:',
+    ")",
+    "if not defined DRIVE_LETTER (",
+    "  echo ERROR: No free drive letters available between Z: and M:.",
+    "  pause",
+    "  exit /b 1",
+    ")",
     "echo [1/3] Downloading Dolphin NAS Local Root CA certificate...",
-    'curl.exe -k -s "' + baseUrl + '/api/tls/cert.pem" -o "%TEMP%\\dolphin-nas-rootCA.pem"',
+    'curl.exe -k -s "' + baseUrl + '/api/tls/cert.pem" -o "%TEMP%\\dolphin-nas-' + hostTag + '.pem"',
     "echo [2/3] Checking WinFsp and Rclone...",
     "where rclone >nul 2>&1 || winget install --id Rclone.Rclone -e --silent --accept-package-agreements --accept-source-agreements",
     'if not exist "%ProgramFiles(x86)%\\WinFsp\\bin\\winfsp-x64.dll" winget install --id WinFsp.WinFsp -e --silent --accept-package-agreements --accept-source-agreements',
-    "echo [3/3] Connecting Dolphin HTTPS NAS to Drive Z: ...",
+    "echo [3/3] Connecting Dolphin HTTPS NAS (" + hostTag + ") to Drive !DRIVE_LETTER! ...",
     "set /p NAS_USER=Enter Dolphin NAS Username: ",
     'powershell -NoProfile -Command "$p = Read-Host \'Enter Dolphin NAS Password\' -AsSecureString; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($p); $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto($b); rclone obscure $plain" > "%TEMP%\\dnas_pass.txt"',
     'set /p OBSCURED_PASS=<"%TEMP%\\dnas_pass.txt"',
     'del /f /q "%TEMP%\\dnas_pass.txt" >nul 2>&1',
-    'start "DolphinNAS Drive Z:" /min rclone mount :webdav: Z: --webdav-url="' + davUrl + '" --webdav-vendor=other --webdav-user="%NAS_USER%" --webdav-pass="%OBSCURED_PASS%" --ca-cert="%TEMP%\\dolphin-nas-rootCA.pem" --network-mode --no-modtime --bind="0.0.0.0" --vfs-cache-mode=writes --volname="DolphinNAS"',
+    'start "DolphinNAS !DRIVE_LETTER! (' + hostTag + ')" /min rclone mount :webdav: !DRIVE_LETTER! --webdav-url="' + davUrl + '" --webdav-vendor=other --webdav-user="%NAS_USER%" --webdav-pass="%OBSCURED_PASS%" --ca-cert="%TEMP%\\dolphin-nas-' + hostTag + '.pem" --network-mode --no-modtime --bind="0.0.0.0" --vfs-cache-mode=writes --volname="DolphinNAS (' + hostTag + ')"',
     "echo.",
-    "echo Drive Z: is now mounted! Open File Explorer -> This PC -> Drive Z:",
+    "echo Drive !DRIVE_LETTER! is now mounted! Open File Explorer -> This PC -> Drive !DRIVE_LETTER!",
     "pause",
   ].join("\r\n");
-  triggerScriptDownload("Connect-DolphinNAS-Drive-Z.bat", batLines, "application/x-bat");
+  triggerScriptDownload("Connect-DolphinNAS-" + hostTag + ".bat", batLines, "application/x-bat");
 });
 
-
 document.getElementById("download-linux-mapper-btn").addEventListener("click", () => {
-  const primaryShare = (shares && shares.length > 0) ? shares[0].id : "";
   const baseUrl = window.location.origin;
-  const hostPort = window.location.host;
+  const davUrl = baseUrl + "/webdav/";
+  const hostTag = (window.location.hostname || "local").replace(/[^a-zA-Z0-9.-]/g, "_");
   const shLines = [
     "#!/usr/bin/env bash",
     "set -e",
-    'echo "[1/2] Trusting Dolphin NAS Local Root CA certificate..."',
-    'curl -k -fsSL "' + baseUrl + '/api/tls/cert.pem" -o /tmp/dolphin-nas-rootCA.pem',
-    "if command -v trust >/dev/null 2>&1; then",
-    "  sudo trust anchor --store /tmp/dolphin-nas-rootCA.pem",
-    "elif [ -d /usr/local/share/ca-certificates ]; then",
-    "  sudo cp /tmp/dolphin-nas-rootCA.pem /usr/local/share/ca-certificates/dolphin-nas-rootCA.crt",
-    "  sudo update-ca-certificates",
+    'HOST_TAG="' + hostTag + '"',
+    'MOUNT_DIR="$HOME/DolphinNAS-$HOST_TAG"',
+    'CERT_FILE="/tmp/dolphin-nas-$HOST_TAG.pem"',
+    'echo "=== Dolphin HTTPS NAS ($HOST_TAG) - Linux Mount ==="',
+    'curl -k -s "' + baseUrl + '/api/tls/cert.pem" -o "$CERT_FILE"',
+    "if command -v rclone >/dev/null 2>&1; then",
+    '  mkdir -p "$MOUNT_DIR"',
+    '  read -r -p "Enter Dolphin NAS Username: " NAS_USER',
+    '  read -r -s -p "Enter Dolphin NAS Password: " NAS_PASS',
+    "  echo",
+    '  OBSCURED_PASS=$(rclone obscure "$NAS_PASS")',
+    '  echo "Mounting to $MOUNT_DIR (Press Ctrl+C to unmount)..."',
+    '  rclone mount :webdav: "$MOUNT_DIR" --webdav-url="' + davUrl + '" --webdav-vendor=other --webdav-user="$NAS_USER" --webdav-pass="$OBSCURED_PASS" --ca-cert="$CERT_FILE" --no-modtime --vfs-cache-mode=writes --volname="DolphinNAS ($HOST_TAG)"',
+    "else",
+    '  xdg-open "' + davUrl.replace("https://", "webdavs://") + '"',
     "fi",
-    'echo "[2/2] Opening WebDAV share in your file manager..."',
-    'xdg-open "webdavs://' + hostPort + '/webdav/' + primaryShare + '" >/dev/null 2>&1 || gio mount "davs://' + hostPort + '/webdav/' + primaryShare + '"',
   ].join("\n");
-  triggerScriptDownload("Connect-DolphinNAS-Linux.sh", shLines, "application/x-sh");
+  triggerScriptDownload("Connect-DolphinNAS-" + hostTag + ".sh", shLines, "text/x-shellscript");
 });
 
 document.getElementById("download-mac-mapper-btn").addEventListener("click", () => {
-  const primaryShare = (shares && shares.length > 0) ? shares[0].id : "";
   const baseUrl = window.location.origin;
-  const davUrl = baseUrl + "/webdav/" + primaryShare;
+  const davUrl = baseUrl + "/webdav/";
+  const hostTag = (window.location.hostname || "local").replace(/[^a-zA-Z0-9.-]/g, "_");
   const cmdLines = [
     "#!/usr/bin/env bash",
     "set -e",
-    'echo "[1/2] Trusting Dolphin NAS Local Root CA in macOS System Keychain..."',
-    'curl -k -fsSL "' + baseUrl + '/api/tls/cert.pem" -o /tmp/dolphin-nas-rootCA.pem',
-    'sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /tmp/dolphin-nas-rootCA.pem',
-    'echo "[2/2] Connecting Finder to Dolphin NAS..."',
-    'open "' + davUrl + '"',
+    'HOST_TAG="' + hostTag + '"',
+    'MOUNT_DIR="$HOME/DolphinNAS-$HOST_TAG"',
+    'CERT_FILE="/tmp/dolphin-nas-$HOST_TAG.pem"',
+    'echo "=== Dolphin HTTPS NAS ($HOST_TAG) - macOS Mount ==="',
+    'curl -k -s "' + baseUrl + '/api/tls/cert.pem" -o "$CERT_FILE"',
+    "if command -v rclone >/dev/null 2>&1; then",
+    '  mkdir -p "$MOUNT_DIR"',
+    '  read -r -p "Enter Dolphin NAS Username: " NAS_USER',
+    '  read -r -s -p "Enter Dolphin NAS Password: " NAS_PASS',
+    "  echo",
+    '  OBSCURED_PASS=$(rclone obscure "$NAS_PASS")',
+    '  echo "Mounting to $MOUNT_DIR (Press Ctrl+C to unmount)..."',
+    '  rclone mount :webdav: "$MOUNT_DIR" --webdav-url="' + davUrl + '" --webdav-vendor=other --webdav-user="$NAS_USER" --webdav-pass="$OBSCURED_PASS" --ca-cert="$CERT_FILE" --no-modtime --vfs-cache-mode=writes --volname="DolphinNAS ($HOST_TAG)"',
+    "else",
+    '  open "' + davUrl + '"',
+    "fi",
   ].join("\n");
-  triggerScriptDownload("Connect-DolphinNAS-macOS.command", cmdLines, "application/x-sh");
+  triggerScriptDownload("Connect-DolphinNAS-" + hostTag + ".command", cmdLines, "application/x-sh");
 });
 
 /* Self-Service Change Password */

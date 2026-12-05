@@ -112,6 +112,10 @@ def install_os_service(port: int = 8443) -> None:
         service_file.write_text(unit, encoding="utf-8")
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
         subprocess.run(["systemctl", "--user", "enable", "--now", "dolphin-nas.service"], check=True)
+        avahi_active = subprocess.run(["systemctl", "is-active", "--quiet", "avahi-daemon"]).returncode == 0
+        if not avahi_active:
+            subprocess.run(["sudo", "-n", "systemctl", "enable", "--now", "avahi-daemon"], capture_output=True)
+        subprocess.run(["loginctl", "enable-linger", os.environ.get("USER", "")], capture_output=True)
         print(f"[Linux/systemd] Installed and started: {service_file}")
 
     elif system == "windows":

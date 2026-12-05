@@ -812,8 +812,8 @@ if __name__ == "__main__":
         print(configure_lan_firewall(args.port))
 
     if args.install_service:
-        from service_setup import install_background_service
-        print(install_background_service(args.port))
+        from service_setup import install_os_service
+        print(install_os_service(args.port))
 
     sys.modules["server"] = sys.modules[__name__]
     from file_routes import router as files_router

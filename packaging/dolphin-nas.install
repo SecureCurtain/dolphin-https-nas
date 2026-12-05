@@ -1,6 +1,15 @@
 post_install() {
+  mkdir -p /etc/systemd/system/avahi-daemon.service.d
+  cat << 'EOF' > /etc/systemd/system/avahi-daemon.service.d/restart.conf
+[Service]
+Restart=always
+RestartSec=2
+EOF
+  systemctl daemon-reload >/dev/null 2>&1 || true
   systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
-  /usr/bin/dolphin-nas --trust-cert --apply-firewall --no-browser >/dev/null 2>&1 || true
+  /usr/bin/dolphin-nas --trust-cert >/dev/null 2>&1 || true
+  echo "Dolphin HTTPS NAS installed. Avahi (.local) auto-restart & TLS trust enabled."
+  echo "Run 'dolphin-nas --install-service' as your user to enable auto-start on login."
 }
 
 post_upgrade() {
