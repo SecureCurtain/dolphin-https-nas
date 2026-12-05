@@ -60,6 +60,13 @@ BLOCKED_NAMES = {
     ".dolphin_users", "desktop.ini", "thumbs.db", ".ds_store",
     "$recycle.bin", "system volume information",
 }
+from fastapi.responses import JSONResponse
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    client_ip = request.client.host if request.client else "-"
+    log_audit("UNHANDLED_ERROR", client_ip, f"{request.method} {request.url.path} -> {type(exc).__name__}: {exc}")
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 SESSIONS: Dict[str, dict] = {}

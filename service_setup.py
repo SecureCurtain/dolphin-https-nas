@@ -20,12 +20,15 @@ def install_linux_service(app_dir: Path, python_exe: Path, port: int) -> None:
         "[Service]\n"
         "Type=simple\n"
         f"WorkingDirectory={app_dir}\n"
-        f"ExecStart={python_exe} {app_dir / 'server.py'} --port {port}\n"
-        "Restart=on-failure\n"
-        "RestartSec=5\n\n"
+        f"ExecStart={python_exe} {app_dir / 'server.py'} --port {port} --no-browser\n"
+        "Restart=always\n"
+        "RestartSec=1\n"
+        "StandardOutput=append:/tmp/dolphin-nas.log\n"
+        "StandardError=append:/tmp/dolphin-nas.log\n\n"
         "[Install]\n"
         "WantedBy=default.target\n"
     )
+
     service_file.write_text(unit, encoding="utf-8")
 
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
@@ -94,13 +97,15 @@ def install_os_service(port: int = 8443) -> None:
     system = platform.system().lower()
 
     if system == "linux":
-        exec_cmd = f"{runner} --port {port}" if is_frozen else f"{runner} {app_dir / 'server.py'} --port {port}"
+        exec_cmd = f"{runner} --port {port} --no-browser" if is_frozen else f"{runner} {app_dir / 'server.py'} --port {port} --no-browser"
         service_dir = Path.home() / ".config" / "systemd" / "user"
         service_dir.mkdir(parents=True, exist_ok=True)
         service_file = service_dir / "dolphin-nas.service"
         unit = (
             "[Unit]\nDescription=Dolphin HTTPS Self-Hosted NAS\nAfter=network-online.target\n\n"
-            f"[Service]\nType=simple\nWorkingDirectory={app_dir}\nExecStart={exec_cmd}\nRestart=on-failure\nRestartSec=5\n\n"
+            f"[Service]\nType=simple\nWorkingDirectory={app_dir}\nExecStart={exec_cmd}\n"
+            "Restart=always\nRestartSec=1\n"
+            "StandardOutput=append:/tmp/dolphin-nas.log\nStandardError=append:/tmp/dolphin-nas.log\n\n"
             "[Install]\nWantedBy=default.target\n"
         )
         service_file.write_text(unit, encoding="utf-8")

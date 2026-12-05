@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.asymmetric import ec    
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 
@@ -42,7 +42,7 @@ def get_local_dns_names() -> list[str]:
     return sorted(names)
 
 
-def _ensure_root_ca(cdir: Path) -> tuple[x509.Certificate, rsa.RSAPrivateKey, Path]:
+def _ensure_root_ca(cdir: Path) -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey, Path]:
     """Create or load the persistent 10-year Local Root CA (rootCA.pem)."""
     ca_cert_file = cdir / "rootCA.pem"
     ca_key_file = cdir / "rootCA.key"
@@ -57,7 +57,7 @@ def _ensure_root_ca(cdir: Path) -> tuple[x509.Certificate, rsa.RSAPrivateKey, Pa
         except Exception:
             pass
 
-    ca_key = rsa.generate_private_key(public_exponent=65537, key_size=4096)
+    ca_key = ec.generate_private_key(ec.SECP256R1())
     host_label = socket.gethostname() or "local"
     uid = os.urandom(3).hex().upper()
     ca_subject = x509.Name([
@@ -142,7 +142,8 @@ def ensure_certs(cert_dir: str = "certs") -> tuple[Path, Path]:
     if cert_file.exists() and key_file.exists() and _cert_matches_network(cert_file, ca_cert, current_ips, current_dns):
         return cert_file, key_file
 
-    key = rsa.generate_private_key(public_exponent=65537, key_size=4096)
+    key = ec.generate_private_key(ec.SECP256R1())
+
     primary_dns = next((d for d in current_dns if d.endswith(".local")), "localhost")
 
     subject = x509.Name([
