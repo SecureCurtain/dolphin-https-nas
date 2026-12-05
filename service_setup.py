@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Cross-platform background startup service installer (Linux, Windows, macOS)."""
 
+import ctypes
+import os
 import platform
 import subprocess
 import sys
 from pathlib import Path
-
 
 def install_linux_service(app_dir: Path, python_exe: Path, port: int) -> None:
     service_dir = Path.home() / ".config" / "systemd" / "user"
@@ -143,3 +144,43 @@ def install_os_service(port: int = 8443) -> None:
         subprocess.run(["launchctl", "load", str(plist_file)], check=True)
         print(f"[macOS/launchd] Installed and started: {plist_file}")
 
+_INHIBIT_PROC = None
+
+
+def start_sleep_inhibitor() -> str:
+    """Prevent the host OS from sleeping or hibernating while Dolphin NAS is running."""
+    global _INHIBIT_PROC
+    system = platform.system().lower()
+    try:
+        if system == "windows":
+            # ES_CONTINUOUS (0x80000000) | ES_SYSTEM_REQUIRED (0x00000001)
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
+            return "Windows sleep prevention active (ES_SYSTEM_REQUIRED)"
+
+        if system == "linux":
+            if _INHIBIT_PROC is None or _INHIBIT_PROC.poll() is not None:
+                _INHIBIT_PROC = subprocess.Popen(
+                    [
+                        "systemd-inhibit",
+                        "--what=sleep:idle",
+                        "--who=DolphinNAS",
+                        "--why=Serving active HTTPS NAS and WebDAV shares",
+                        "sleep",
+                        "infinity",
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            return "Linux systemd-inhibit sleep/idle lock active"
+
+        if system == "darwin":
+            if _INHIBIT_PROC is None or _INHIBIT_PROC.poll() is not None:
+                _INHIBIT_PROC = subprocess.Popen(
+                    ["caffeinate", "-i", "-s", "-w", str(os.getpid())],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            return "macOS caffeinate sleep lock active"
+    except Exception as exc:
+        return f"Sleep inhibitor skipped: {exc}"
+    return "Sleep inhibitor unsupported on this OS"

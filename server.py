@@ -822,10 +822,14 @@ if __name__ == "__main__":
     app.include_router(files_router)
     app.include_router(webdav_router)
     app.include_router(backup_router)
+    from power_keepalive import prevent_system_sleep
+    print(f"Power Keep-Alive: {prevent_system_sleep()}")
     start_backup_scheduler()
 
     if not args.no_browser and not args.install_service:
         threading.Timer(1.5, lambda: webbrowser.open(f"https://localhost:{args.port}")).start()
+    from service_setup import start_sleep_inhibitor
+    print(start_sleep_inhibitor())
 
     uvicorn.run(
         app,
