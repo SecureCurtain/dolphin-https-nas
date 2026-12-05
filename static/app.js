@@ -1503,33 +1503,29 @@ function triggerScriptDownload(filename, content, mime) {
 }
 
 document.getElementById("download-win-mapper-btn").addEventListener("click", () => {
-  const primaryShare = (shares && shares.length > 0) ? shares[0].id : "";
   const baseUrl = window.location.origin;
-  const davUrl = baseUrl + "/webdav/" + primaryShare;
+  const davUrl = baseUrl + "/webdav/";
   const batLines = [
     "@echo off",
-    "net session >nul 2>&1",
-    "if %errorlevel% neq 0 (",
-    '  powershell -Command "Start-Process \'%~f0\' -Verb RunAs"',
-    "  exit /b",
-    ")",
-    "echo [1/3] Trusting Dolphin NAS Local Root CA certificate...",
+    "title Dolphin HTTPS NAS - Drive Z: Connector",
+    "echo [1/3] Downloading Dolphin NAS Local Root CA certificate...",
     'curl.exe -k -s "' + baseUrl + '/api/tls/cert.pem" -o "%TEMP%\\dolphin-nas-rootCA.pem"',
-    'certutil -addstore -f "Root" "%TEMP%\\dolphin-nas-rootCA.pem" >nul',
-    "echo [2/3] Checking WinFsp and Rclone (industry-standard WebDAV mount)...",
+    "echo [2/3] Checking WinFsp and Rclone...",
     "where rclone >nul 2>&1 || winget install --id Rclone.Rclone -e --silent --accept-package-agreements --accept-source-agreements",
     'if not exist "%ProgramFiles(x86)%\\WinFsp\\bin\\winfsp-x64.dll" winget install --id WinFsp.WinFsp -e --silent --accept-package-agreements --accept-source-agreements',
     "echo [3/3] Connecting Dolphin HTTPS NAS to Drive Z: ...",
     "set /p NAS_USER=Enter Dolphin NAS Username: ",
-    'set /p NAS_PASS=Enter Dolphin NAS Password: ',
-    'for /f "delims=" %%p in (\'rclone obscure "%NAS_PASS%"\') do set OBSCURED_PASS=%%p',
-    'start "DolphinNAS Drive Z:" /min rclone mount :webdav: Z: --webdav-url="' + davUrl + '" --webdav-vendor=other --webdav-user="%NAS_USER%" --webdav-pass="%OBSCURED_PASS%" --ca-cert="%TEMP%\\dolphin-nas-rootCA.pem" --vfs-cache-mode=writes --volname="DolphinNAS"',
+    'powershell -NoProfile -Command "$p = Read-Host \'Enter Dolphin NAS Password\' -AsSecureString; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($p); $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto($b); rclone obscure $plain" > "%TEMP%\\dnas_pass.txt"',
+    'set /p OBSCURED_PASS=<"%TEMP%\\dnas_pass.txt"',
+    'del /f /q "%TEMP%\\dnas_pass.txt" >nul 2>&1',
+    'start "DolphinNAS Drive Z:" /min rclone mount :webdav: Z: --webdav-url="' + davUrl + '" --webdav-vendor=other --webdav-user="%NAS_USER%" --webdav-pass="%OBSCURED_PASS%" --ca-cert="%TEMP%\\dolphin-nas-rootCA.pem" --network-mode --no-modtime --bind="0.0.0.0" --vfs-cache-mode=writes --volname="DolphinNAS"',
     "echo.",
     "echo Drive Z: is now mounted! Open File Explorer -> This PC -> Drive Z:",
     "pause",
   ].join("\r\n");
   triggerScriptDownload("Connect-DolphinNAS-Drive-Z.bat", batLines, "application/x-bat");
 });
+
 
 document.getElementById("download-linux-mapper-btn").addEventListener("click", () => {
   const primaryShare = (shares && shares.length > 0) ? shares[0].id : "";
@@ -1568,7 +1564,27 @@ document.getElementById("download-mac-mapper-btn").addEventListener("click", () 
   triggerScriptDownload("Connect-DolphinNAS-macOS.command", cmdLines, "application/x-sh");
 });
 
-
+/* Self-Service Change Password */
+document.getElementById("change-pass-btn").addEventListener("click", async () => {
+  const current_password = document.getElementById("cur-pass-input").value;
+  const new_password = document.getElementById("new-pass-input").value;
+  if (!current_password || !new_password) {
+    alert("Enter both your current password and a new password (14+ characters).");
+    return;
+  }
+  try {
+    await apiFetch("/api/auth/change-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current_password, new_password }),
+    });
+    document.getElementById("cur-pass-input").value = "";
+    document.getElementById("new-pass-input").value = "";
+    alert("Password updated successfully!");
+  } catch (err) {
+    alert(err.message);
+  }
+});
 
 initAuth();
 
