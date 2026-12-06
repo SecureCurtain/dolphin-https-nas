@@ -17,6 +17,7 @@ from fastapi import File, UploadFile
 from fastapi.responses import StreamingResponse
 import datetime as dt
 import shutil
+import socket
 
 import uvicorn
 
@@ -1142,7 +1143,7 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="Dolphin HTTPS Self-Hosted NAS")
-    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--host", default="::")
     parser.add_argument("--port", type=int, default=8443)
     parser.add_argument("--name", default="", help="Custom NAS designation / mDNS hostname alias (e.g. office-vault)")
     parser.add_argument("--mdns", action="store_true", help="Broadcast mDNS discovery")
@@ -1187,7 +1188,23 @@ if __name__ == "__main__":
     print(start_sleep_inhibitor())
     print(start_mdns_alias(nas_label, args.port))
 
-    uvicorn.run(
+    bind_socks = []
+    if args.host == "::":
+        try:
+            s6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+            s6.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+            s6.bind(("::", args.port))
+            s6.listen(128)
+            bind_socks.append(s6)
+        except OSError:
+            s4 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s4.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s4.bind(("0.0.0.0", args.port))
+            s4.listen(128)
+            bind_socks.append(s4)
+
+    uv_config = uvicorn.Config(
         app,
         host=args.host,
         port=args.port,
@@ -1195,6 +1212,8 @@ if __name__ == "__main__":
         ssl_keyfile=str(key_file),
         timeout_graceful_shutdown=2,
     )
+    uv_server = uvicorn.Server(uv_config)
+    uv_server.run(sockets=bind_socks if bind_socks else None)
 
 
 

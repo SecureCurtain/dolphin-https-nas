@@ -48,9 +48,11 @@
   - [ ] Per-user gigabyte storage quotas for sandboxed user vaults
   - [ ] Manual TLS leaf certificate rotation button, downloadable `audit.log` report, and configurable session timeout / lockout thresholds
 
-- [ ] **Phase 9 (`v2.5.0`) — Off-Site Encrypted Sync & Mobile Photo Auto-Upload**
+- [ ] **Phase 9 (`v2.5.0`) — Off-Site Encrypted Sync & Secure Mobile Camera Roll Ingestion**
   - [ ] Optional encrypted off-site backup target (Backblaze B2 / S3 / SFTP via Rclone) for 3-2-1 disaster recovery
-  - [ ] One-tap **"Sync Camera Roll to My Private Vault"** uploader for iPhone & Android PWA users over Wi-Fi
+  - [ ] **Isolated Mobile Vault & AV Scan Gate (`Mobile_Uploads/`):** Route all files originating from or modified by iOS/Android devices into an isolated `Mobile_Uploads/` sandbox subfolder and run automated host AV scans (`ClamAV` on Linux/macOS, `Windows Defender MpCmdRun` on Windows, plus built-in magic-byte/polyglot verification) with automatic quarantine on threat detection
+  - [ ] **Mobile Sync Clients:** One-tap PWA Camera Roll uploader + iOS Shortcuts automation & lightweight Android/iOS companion sync helper
+
 
 - [ ] **Phase 10 (`v2.6.0`) — Thick Client Desktop Agent (Folder Redirection)**
   - [ ] Cross-platform desktop background agent (Windows, Linux, macOS) to transparently redirect user folders (`Desktop`, `Documents`, `Pictures`, `Downloads`) and application data profiles onto Dolphin NAS shares

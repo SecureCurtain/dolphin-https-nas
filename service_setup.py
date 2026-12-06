@@ -21,7 +21,7 @@ def install_linux_service(app_dir: Path, python_exe: Path, port: int) -> None:
         "[Service]\n"
         "Type=simple\n"
         f"WorkingDirectory={app_dir}\n"
-        f"ExecStart={python_exe} {app_dir / 'server.py'} --port {port} --no-browser\n"
+        f"ExecStart={python_exe} {app_dir / 'server.py'} --host :: --port {port} --no-browser\n"
         "Restart=always\n"
         "RestartSec=1\n"
         "StandardOutput=append:/tmp/dolphin-nas.log\n"
@@ -98,7 +98,7 @@ def install_os_service(port: int = 8443) -> None:
     system = platform.system().lower()
 
     if system == "linux":
-        exec_cmd = f"{runner} --port {port} --no-browser" if is_frozen else f"{runner} {app_dir / 'server.py'} --port {port} --no-browser"
+        exec_cmd = f"{runner} --host :: --port {port} --no-browser" if is_frozen else f"{runner} {app_dir / 'server.py'} --host :: --port {port} --no-browser"
         service_dir = Path.home() / ".config" / "systemd" / "user"
         service_dir.mkdir(parents=True, exist_ok=True)
         service_file = service_dir / "dolphin-nas.service"
