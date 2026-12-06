@@ -1,6 +1,6 @@
 # Dolphin HTTPS NAS — Product & Engineering Roadmap
 
-## Completed Milestones (`v1.0.0` – `v2.3.7`)
+## Completed Milestones (`v1.0.0` – `v2.4.0`)
 
 - [x] **Phase 1 (`v1.0.0` – `v1.5.0`) — Core Dolphin File Manager & HTTPS Foundation**
   - [x] KDE Dolphin-inspired dark UI, breadcrumb navigation, dual-pane split view (`F3`), and keyboard shortcuts
@@ -32,29 +32,28 @@
   - [x] One-click **Windows (`Rclone + WinFsp` auto-free drive letter)**, **Linux (`.sh`)**, and **macOS (`.command`)** multi-NAS drive mappers
   - [x] Responsive window scaling for half-screen and narrow browser windows
 
+- [x] **Phase 8 (`v2.4.0`) — Licensing Notices, Custom NAS Discovery, Storage Pool, Multi-Mode Sync & White-Labeling**
+  - [x] **GPLv3 vs. Commercial License Notice (`$79` Gumroad Hotlink):** Displayed in Windows graphical installer (`InfoBeforeFile`), Linux `.deb`/`.pkg.tar.zst` post-install, macOS `.dmg`, and First-Time Setup / System modals
+  - [x] **Custom NAS Designation & Zeroconf Broadcast (`--name` CLI & Setup Option):** Advertises `<name>.local` aliases and `_https._tcp` / `_webdavs._tcp` discovery records without renaming the host OS
+  - [x] **Storage Pool & Drive Availability Manager:** Toggle configured drives **Online / Offline (Maintenance Mode)** without removing user permissions, auto-detect newly attached hardware drives/volumes, migrate sandboxed user vaults across drives, and monitor live disk usage bars with **90%-full capacity warning**
+  - [x] **Flexible Multi-Mode Mirroring & Sync Rules:** Support **One-Way Additive Copy**, **Exact One-Way Mirror** (syncs deletions), and **Two-Way Bi-Directional Sync** (newest file wins) with wildcard exclusion patterns (`*.tmp`, etc.) and per-job last-run status logs
+  - [x] **System Maintenance & Disaster Recovery:** One-click **"Empty All Trash Bins"**, **"Prune Old File Versions"**, and **Export / Restore NAS Configuration (`.zip`)** (`data/` and `certs/`)
+  - [x] **Commercial White-Label Branding:** Upload custom company logo, set custom NAS title, and customize client Drop-Box header directly in the Admin UI
+
 ---
 
 ## Upcoming Commercial & Feature Phases
 
-- [ ] **Phase 8 (`v2.4.0`) — Admin Settings, Storage Maintenance, Multi-Mode Mirroring & White-Labeling**
-  - [ ] **Custom NAS Designation (`--name` CLI & Setup Option):** Allow specifying a custom server designation (e.g., `--name office-vault`) during install/setup to advertise `<name>.local` aliases and label multi-NAS deployments without renaming the host OS
-  - [ ] **Unified Admin Settings & Maintenance Center:** Consolidate post-install drive, backup, security, and maintenance controls into a single tabbed Admin Settings screen
-  - [ ] **Storage Pool & Drive Availability Manager:**
-    - [ ] Toggle configured drives **Online / Offline (Maintenance Mode)** without removing user permissions
-    - [ ] Host folder browser with read/write verification + live disk usage bars and **90%-full capacity warning**
-    - [ ] Per-user gigabyte storage quotas for sandboxed user vaults
-  - [ ] **Flexible Multi-Mode Mirroring & Sync Rules:**
-    - [ ] Support **One-Way Additive Copy** (protects against accidental deletions), **Exact One-Way Mirror** (syncs deletions), and **Two-Way Bi-Directional Sync** (newest file wins)
-    - [ ] Configurable version retention depth (`1–20` snapshots), file/folder exclusion patterns (`*.tmp`, etc.), and last-run status/error logs per job
-  - [ ] **System Maintenance & Disaster Recovery:**
-    - [ ] One-click **"Empty All Trash Bins"** and **"Prune Old File Versions"** disk cleanup tools
-    - [ ] One-click **Export / Restore NAS Configuration (`.zip`)** (`config.json`, `share_links.json`, and `certs/`) for 60-second hardware migrations
-    - [ ] Manual TLS leaf certificate rotation, downloadable `audit.log` report, and configurable session timeout / lockout thresholds
-  - [ ] **Commercial White-Label Branding:** Upload custom company logo, set custom NAS title, and customize client Drop-Box header directly in the Admin UI
+- [ ] **Phase 8.1 (`v2.4.1`) — Advanced Quotas & Security Audit Polish**
+  - [ ] Per-user gigabyte storage quotas for sandboxed user vaults
+  - [ ] Manual TLS leaf certificate rotation button, downloadable `audit.log` report, and configurable session timeout / lockout thresholds
 
 - [ ] **Phase 9 (`v2.5.0`) — Off-Site Encrypted Sync & Mobile Photo Auto-Upload**
   - [ ] Optional encrypted off-site backup target (Backblaze B2 / S3 / SFTP via Rclone) for 3-2-1 disaster recovery
   - [ ] One-tap **"Sync Camera Roll to My Private Vault"** uploader for iPhone & Android PWA users over Wi-Fi
+
+- [ ] **Phase 10 (`v2.6.0`) — Thick Client Desktop Agent (Folder Redirection)**
+  - [ ] Cross-platform desktop background agent (Windows, Linux, macOS) to transparently redirect user folders (`Desktop`, `Documents`, `Pictures`, `Downloads`) and application data profiles onto Dolphin NAS shares
 
 ---
 

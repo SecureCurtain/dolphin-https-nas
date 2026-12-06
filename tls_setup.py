@@ -128,7 +128,7 @@ def _cert_matches_network(
         return False
 
 
-def ensure_certs(cert_dir: str = "certs") -> tuple[Path, Path]:
+def ensure_certs(cert_dir: str = "certs", custom_name: str = "") -> tuple[Path, Path]:
     """Maintain a 2-Tier Local PKI: persistent Root CA + CA-signed leaf server cert."""
     cdir = Path(cert_dir)
     cdir.mkdir(parents=True, exist_ok=True)
@@ -138,6 +138,13 @@ def ensure_certs(cert_dir: str = "certs") -> tuple[Path, Path]:
     key_file = cdir / "key.pem"
     current_ips = get_local_ips()
     current_dns = get_local_dns_names()
+    if custom_name:
+        clean_tag = "".join(ch if ch.isalnum() or ch == "-" else "-" for ch in custom_name.lower()).strip("-")
+        if clean_tag:
+            for alias in (clean_tag, f"{clean_tag}.local"):
+                if alias not in current_dns:
+                    current_dns.append(alias)
+
 
     if cert_file.exists() and key_file.exists() and _cert_matches_network(cert_file, ca_cert, current_ips, current_dns):
         return cert_file, key_file

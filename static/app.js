@@ -41,14 +41,22 @@ async function apiFetch(url, options = {}) {
 async function initAuth() {
   try {
     const status = await apiFetch("/api/auth/status");
+    if (status.server_name) {
+      document.title = `DolphinNAS (${status.server_name})`;
+      const brandEl = document.querySelector(".brand-title, h1");
+      if (brandEl) brandEl.textContent = `DolphinNAS (${status.server_name})`;
+      const setupNameEl = $("setup-server-name");
+      if (setupNameEl && !setupNameEl.value) setupNameEl.value = status.server_name;
+    }
+
     isSetupMode = !status.setup_complete;
     if (isSetupMode) {
       $("auth-title").textContent = "First-Time NAS Setup";
       $("setup-share-fields").classList.remove("hidden");
       $("pass-hint").classList.remove("hidden");
       $("auth-submit").textContent = "Create Admin & Start NAS";
-      const pathInput = document.getElementById("share-path");
-      if (pathInput && !pathInput.value && status.default_storage_path) {
+      const pathInput = $("setup-share-path");
+      if (pathInput && (!pathInput.value || pathInput.value === "~") && status.default_storage_path) {
         pathInput.value = status.default_storage_path;
       }
       $("auth-modal").classList.remove("hidden");
@@ -82,7 +90,8 @@ $("auth-form").addEventListener("submit", async (e) => {
   const username = $("auth-user").value.trim();
   const password = $("auth-pass").value;
   try {
-    if (isSetupMode) {
+        if (isSetupMode) {
+      const serverName = ($("setup-server-name")?.value || "").trim();
       const shareName = $("setup-share-name").value.trim() || "Home";
       const sharePath = $("setup-share-path").value.trim() || "~";
       const shareId = shareName.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "home";
@@ -92,11 +101,18 @@ $("auth-form").addEventListener("submit", async (e) => {
         body: JSON.stringify({
           username,
           password,
+          server_name: serverName,
           shares: [{ id: shareId, name: shareName, path: sharePath }],
         }),
       });
+      if (serverName) {
+        document.title = `DolphinNAS (${serverName})`;
+        const brandEl = document.querySelector(".brand-title, h1");
+        if (brandEl) brandEl.textContent = `DolphinNAS (${serverName})`;
+      }
       isSetupMode = false;
     }
+
          const loginRes = await apiFetch("/api/auth/login", {
        method: "POST",
        headers: { "Content-Type": "application/json" },
@@ -1263,12 +1279,20 @@ async function renderBackupJobs() {
     list.innerHTML = "<p class='muted'>No scheduled backup jobs configured yet.</p>";
     return;
   }
+  const modeLabels = {
+    additive: "Additive Copy",
+    mirror: "Exact Mirror",
+    twoway: "Two-Way Sync",
+  };
   jobs.forEach((j) => {
     const row = document.createElement("div");
     row.className = "share-row";
     const last = j.last_run ? new Date(j.last_run * 1000).toLocaleString() : "Never";
+    const modeTag = modeLabels[j.sync_mode] || "Additive Copy";
+    const statusTag = j.last_status ? " | " + j.last_status : "";
+    const exclTag = j.exclude_patterns ? " | excl: " + j.exclude_patterns : "";
     const info = document.createElement("span");
-    info.textContent = j.name + " (" + j.src_share + "/" + j.src_path + " -> " + j.dest_share + "/" + j.dest_path + ", every " + j.interval_hours + "h, last: " + last + ")";
+    info.textContent = j.name + " [" + modeTag + "] (" + j.src_share + "/" + j.src_path + " -> " + j.dest_share + "/" + j.dest_path + ", every " + j.interval_hours + "h, last: " + last + exclTag + statusTag + ")";
 
     const actions = document.createElement("div");
     actions.className = "toolbar-group";
@@ -1279,8 +1303,12 @@ async function renderBackupJobs() {
     runBtn.onclick = async () => {
       runBtn.disabled = true;
       runBtn.textContent = "Running...";
-      const res = await apiFetch("/api/backups/" + j.id + "/run", { method: "POST" });
-      alert("Backup complete! Copied " + res.copied + " new/updated file(s).");
+      try {
+        const res = await apiFetch("/api/backups/" + j.id + "/run", { method: "POST" });
+        alert("Sync complete! Copied " + res.copied + " file(s), removed " + (res.deleted || 0) + " file(s).");
+      } catch (err) {
+        alert(err.message);
+      }
       renderBackupJobs();
     };
     const delBtn = document.createElement("button");
@@ -1326,12 +1354,16 @@ document.getElementById("create-backup-btn").addEventListener("click", async () 
       src_path: document.getElementById("bk-src-path").value.trim(),
       dest_share: document.getElementById("bk-dest-share").value,
       dest_path: document.getElementById("bk-dest-path").value.trim(),
+      sync_mode: document.getElementById("bk-sync-mode")?.value || "additive",
+      exclude_patterns: (document.getElementById("bk-excludes")?.value || "").trim(),
       interval_hours: parseInt(document.getElementById("bk-hours").value, 10) || 24,
     }),
   });
   document.getElementById("bk-name").value = "";
+  document.getElementById("bk-excludes").value = "";
   renderBackupJobs();
 });
+
 
 /* System Telemetry & Zero-Config .local Access */
 function formatUptime(sec) {
@@ -1612,6 +1644,208 @@ document.getElementById("change-pass-btn").addEventListener("click", async () =>
     alert(err.message);
   }
 });
+
+/* System Maintenance & Disaster Recovery */
+document.getElementById("maint-empty-trash-btn")?.addEventListener("click", async () => {
+  if (!confirm("Permanently delete all items inside every share's Trash bin?")) return;
+  try {
+    const res = await apiFetch("/api/admin/maintenance/empty-trash", { method: "POST" });
+    alert(`Emptied ${res.removed_items} item(s) and freed ${res.freed_mb} MB.`);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+document.getElementById("maint-prune-versions-btn")?.addEventListener("click", async () => {
+  if (!confirm("Prune older file snapshots across all shares, keeping the 2 newest versions per file?")) return;
+  try {
+    const res = await apiFetch("/api/admin/maintenance/prune-versions?keep=2", { method: "POST" });
+    alert(`Pruned ${res.pruned_files} old snapshot(s) and freed ${res.freed_mb} MB.`);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+document.getElementById("backup-export-btn")?.addEventListener("click", () => {
+  window.location.href = "/api/admin/backup/export-config";
+});
+
+document.getElementById("backup-restore-btn")?.addEventListener("click", () => {
+  document.getElementById("backup-restore-input")?.click();
+});
+
+document.getElementById("backup-restore-input")?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  if (!confirm(`Restore NAS configuration and certificates from "${file.name}"?`)) {
+    e.target.value = "";
+    return;
+  }
+  const fd = new FormData();
+  fd.append("archive", file);
+  try {
+    const res = await apiFetch("/api/admin/backup/restore-config", { method: "POST", body: fd });
+    alert(`Restored ${res.restored_files} file(s). Restart Dolphin NAS to apply restored TLS certificates.`);
+    window.location.reload();
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    e.target.value = "";
+  }
+});
+
+/* Storage Pool, Auto-Drive Discovery & User Vault Migration */
+async function refreshStoragePoolUI() {
+  const listEl = document.getElementById("storage-pool-list");
+  const detWrap = document.getElementById("detected-drives-wrap");
+  const detList = document.getElementById("detected-drives-list");
+  if (!listEl) return;
+  try {
+    const data = await apiFetch("/api/admin/storage/pool-status");
+    listEl.innerHTML = (data.shares || []).map((s) => {
+      const barColor = s.warning_90 ? "#da4453" : "#3daee9";
+      const badge = s.online
+        ? '<span style="color:#2ecc71;font-weight:600;">ONLINE</span>'
+        : '<span style="color:#f39c12;font-weight:600;">OFFLINE (MAINTENANCE)</span>';
+      const warn = s.warning_90 ? ' <strong style="color:#da4453;">[90%+ FULL WARNING]</strong>' : "";
+      return `
+        <div style="padding:8px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div><strong>${escapeHtml(s.name)}</strong> <span class="muted">(${escapeHtml(s.path)})</span> — ${badge}${warn}</div>
+            <button type="button" class="btn-secondary toggle-share-online-btn" data-id="${escapeHtml(s.id)}" data-next="${!s.online}">
+              ${s.online ? "Set Offline" : "Set Online"}
+            </button>
+          </div>
+          <div class="muted" style="font-size:12px;margin-top:4px;">${s.used_gb} GB used / ${s.total_gb} GB total (${s.free_gb} GB free — ${s.percent_used}%)</div>
+          <div style="height:6px;background:rgba(255,255,255,0.1);border-radius:4px;overflow:hidden;margin-top:4px;">
+            <div style="height:100%;width:${Math.min(100, s.percent_used)}%;background:${barColor};"></div>
+          </div>
+        </div>`;
+    }).join("") || '<div class="muted">No shares configured.</div>';
+
+    listEl.querySelectorAll(".toggle-share-online-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await apiFetch(`/api/admin/storage/toggle-online?share_id=${encodeURIComponent(btn.dataset.id)}&online=${btn.dataset.next}`, { method: "POST" });
+          await refreshStoragePoolUI();
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+    });
+
+    const detected = data.detected_drives || [];
+    if (detected.length > 0 && detWrap && detList) {
+      detWrap.classList.remove("hidden");
+      detList.innerHTML = detected.map((d) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px dashed rgba(61,174,233,0.4);border-radius:6px;">
+          <div><strong>${escapeHtml(d.name)}</strong> <span class="muted">(${escapeHtml(d.path)} — ${d.free_gb} GB free / ${d.total_gb} GB)</span></div>
+          <button type="button" class="btn-primary add-detected-drive-btn" data-name="${escapeHtml(d.name)}" data-path="${escapeHtml(d.path)}">+ Add as Share</button>
+        </div>`).join("");
+      detList.querySelectorAll(".add-detected-drive-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const shareName = prompt("Display name for this drive share:", btn.dataset.name);
+          if (!shareName) return;
+          try {
+            await apiFetch("/api/admin/shares", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ name: shareName.trim(), path: btn.dataset.path }),
+            });
+            await refreshStoragePoolUI();
+            alert(`Added "${shareName.trim()}" to NAS shares! Refresh page to see it in the sidebar.`);
+          } catch (err) {
+            alert(err.message);
+          }
+        });
+      });
+    } else if (detWrap) {
+      detWrap.classList.add("hidden");
+    }
+  } catch (_) {}
+}
+
+document.getElementById("system-btn")?.addEventListener("click", () => {
+  refreshStoragePoolUI();
+});
+
+document.getElementById("migrate-vault-btn")?.addEventListener("click", async () => {
+  const uname = (document.getElementById("migrate-user-input")?.value || "").trim();
+  const targetDir = (document.getElementById("migrate-target-input")?.value || "").trim();
+  if (!uname || !targetDir) {
+    alert("Enter both a username and a target drive folder path.");
+    return;
+  }
+  if (!confirm(`Move "${uname}"'s private sandboxed vault to "${targetDir}"?`)) return;
+  try {
+    const res = await apiFetch(`/api/admin/users/migrate-sandbox?username=${encodeURIComponent(uname)}&target_dir=${encodeURIComponent(targetDir)}`, { method: "POST" });
+    alert(res.message || `Moved ${res.moved_files} file(s) for "${uname}" to ${res.new_path}!`);
+    await refreshStoragePoolUI();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+/* Commercial White-Label Branding */
+async function applyWhiteLabelBranding() {
+  try {
+    const b = await apiFetch("/api/branding");
+    if (b.nas_title) {
+      document.title = b.nas_title;
+      const brandEl = document.querySelector(".brand-title, h1");
+      if (brandEl) brandEl.textContent = b.nas_title;
+      const titleInput = document.getElementById("brand-title-input");
+      if (titleInput && !titleInput.value) titleInput.value = b.nas_title;
+    }
+    const dropInput = document.getElementById("brand-dropbox-input");
+    if (dropInput && b.dropbox_header && !dropInput.value) {
+      dropInput.value = b.dropbox_header;
+    }
+    const existingLogo = document.getElementById("custom-brand-logo-img");
+    if (b.has_logo) {
+      const targetContainer = document.querySelector(".brand-title, h1")?.parentElement;
+      if (targetContainer && !existingLogo) {
+        const img = document.createElement("img");
+        img.id = "custom-brand-logo-img";
+        img.src = "/api/branding/logo?t=" + Date.now();
+        img.alt = "Logo";
+        img.style.cssText = "height:26px; width:auto; border-radius:4px; margin-right:8px; vertical-align:middle;";
+        targetContainer.prepend(img);
+      }
+    } else if (existingLogo) {
+      existingLogo.remove();
+    }
+  } catch (_) {}
+}
+
+document.getElementById("brand-save-btn")?.addEventListener("click", async () => {
+  const nasTitle = (document.getElementById("brand-title-input")?.value || "").trim();
+  const dropHeader = (document.getElementById("brand-dropbox-input")?.value || "").trim();
+  const logoFile = document.getElementById("brand-logo-input")?.files?.[0];
+  const fd = new FormData();
+  if (logoFile) fd.append("logo", logoFile);
+  const url = `/api/admin/branding?nas_title=${encodeURIComponent(nasTitle)}&dropbox_header=${encodeURIComponent(dropHeader)}`;
+  try {
+    await apiFetch(url, { method: "POST", body: fd });
+    document.getElementById("brand-logo-input").value = "";
+    alert("White-label branding updated!");
+    window.location.reload();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+document.getElementById("brand-clear-logo-btn")?.addEventListener("click", async () => {
+  try {
+    await apiFetch("/api/admin/branding?clear_logo=true", { method: "POST" });
+    alert("Custom logo removed.");
+    window.location.reload();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+applyWhiteLabelBranding();
 
 initAuth();
 

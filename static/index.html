@@ -22,10 +22,19 @@
         <label>Password <span id="pass-hint" class="muted">(min 14 chars for setup)</span>
           <input type="password" id="auth-pass" required autocomplete="current-password">
         </label>
+        <div id="license-notice-box" style="margin-top: 10px; padding: 10px; border-radius: 6px; background: rgba(61, 174, 233, 0.1); border: 1px solid rgba(61, 174, 233, 0.35); font-size: 12px; line-height: 1.45;">
+          <strong>Licensing Notice:</strong> Free for personal &amp; open-source use under <strong>GNU GPLv3</strong>. Business, proprietary, or white-label deployments require a Commercial License ($79 one-time):<br>
+          <a href="https://gumroad.com" target="_blank" rel="noopener noreferrer" style="color: #3daee9; font-weight: 600; text-decoration: underline;">Get Commercial &amp; White-Label License on Gumroad &rarr;</a>
+        </div>
         <label id="login-2fa-wrap" class="hidden">2FA Authenticator Code (6 digits)
           <input type="text" id="login-totp" maxlength="6" placeholder="123456">
         </label>
         <div id="setup-share-fields" class="hidden">
+          <hr>
+          <h3>Server Designation (Optional)</h3>
+          <label>NAS Name on Network (e.g. office-vault, media-nas)
+            <input type="text" id="setup-server-name" placeholder="Leave blank to use computer hostname">
+          </label>
           <hr>
           <h3>Initial Storage Folder or Drive</h3>
           <label>Display Name
@@ -155,11 +164,18 @@
       <input type="text" id="bk-src-path" placeholder="Source Subfolder (optional)">
       <select id="bk-dest-share" class="full-select"></select>
       <input type="text" id="bk-dest-path" placeholder="Destination Folder (e.g. Backups)">
+      <select id="bk-sync-mode" class="full-select" title="Sync Mode">
+        <option value="additive">One-Way Additive Copy (Safe — keeps deleted files)</option>
+        <option value="mirror">Exact One-Way Mirror (Syncs deletions)</option>
+        <option value="twoway">Two-Way Bi-Directional Sync (Newest wins)</option>
+      </select>
+      <input type="text" id="bk-excludes" placeholder="Exclude patterns (e.g. *.tmp, *.bak)">
       <input type="number" id="bk-hours" value="24" min="1" max="720" title="Interval (hours)">
       <button type="button" id="create-backup-btn" class="btn-primary">Add Backup Job</button>
     </div>
   </div>
 </div>
+
 
 <div id="versions-modal" class="modal-backdrop hidden">
   <div class="modal-box modal-wide">
@@ -184,7 +200,47 @@
           <button type="button" id="download-win-mapper-btn" class="btn-primary">Download Windows Network Drive Mapper (.bat)</button>
           <button type="button" id="download-linux-mapper-btn">Linux Drive Mapper (.sh)</button>
           <button type="button" id="download-mac-mapper-btn">macOS Drive Mapper (.command)</button>
+      <div id="license-notice-box" style="margin-top: 10px; padding: 10px; border-radius: 6px; background: rgba(61, 174, 233, 0.1); border: 1px solid rgba(61, 174, 233, 0.35); font-size: 12px; line-height: 1.45;">
+        <strong>Licensing Notice:</strong> Free for personal &amp; open-source use under <strong>GNU GPLv3</strong>. Business, proprietary, or white-label deployments require a Commercial License ($79 one-time):<br>
+        <a href="https://curtainbug.gumroad.com/l/mebmvx" target="_blank" rel="noopener noreferrer" style="color: #3daee9; font-weight: 600; text-decoration: underline;">Get Commercial &amp; White-Label License on Gumroad &rarr;</a>
+      </div>
         </div>
+        
+                <hr>
+        <h4>Storage Pool &amp; Drive Availability</h4>
+        <div id="storage-pool-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:10px;"></div>
+        <div id="detected-drives-wrap" class="hidden" style="margin-bottom:10px;">
+          <h5 style="margin:6px 0;">Newly Detected Hardware Drives / Volumes</h5>
+          <div id="detected-drives-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+        </div>
+        <div class="toolbar-group" style="flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <input type="text" id="migrate-user-input" placeholder="Username to migrate" style="max-width:170px;">
+          <input type="text" id="migrate-target-input" placeholder="Target drive path (e.g. /mnt/ssd2 or E:\)" style="flex:1; min-width:200px;">
+          <button type="button" id="migrate-vault-btn" class="btn-secondary">Move User Vault</button>
+        </div>
+        
+        <hr>
+        <h4>Commercial White-Label Branding</h4>
+        <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:10px;">
+          <input type="text" id="brand-title-input" placeholder="Custom NAS Title (e.g. Acme Corp Vault)">
+          <input type="text" id="brand-dropbox-input" placeholder="Custom Client Drop-Box Header (e.g. Upload Tax Documents to Acme CPA)">
+          <div class="toolbar-group" style="flex-wrap:wrap; gap:8px; align-items:center;">
+            <label style="margin:0; font-size:12px;">Company Logo (PNG/JPG/SVG/WEBP, max 2 MB):
+              <input type="file" id="brand-logo-input" accept=".png,.jpg,.jpeg,.webp,.svg">
+            </label>
+            <button type="button" id="brand-save-btn" class="btn-primary">Save Branding</button>
+            <button type="button" id="brand-clear-logo-btn" class="btn-secondary">Reset Logo</button>
+          </div>
+        </div>
+
+                <hr>
+        <h4>System Maintenance &amp; Disaster Recovery</h4>
+        <div class="toolbar-group" style="flex-wrap: wrap; gap: 8px;">
+          <button type="button" id="maint-empty-trash-btn" class="btn-secondary">Empty All Trash Bins</button>
+          <button type="button" id="maint-prune-versions-btn" class="btn-secondary">Prune Old File Versions (Keep 2)</button>
+          <button type="button" id="backup-export-btn" class="btn-primary">Export Config &amp; Certs (.zip)</button>
+          <button type="button" id="backup-restore-btn" class="btn-secondary">Restore Config (.zip)</button>
+          <input type="file" id="backup-restore-input" accept=".zip" class="hidden">
         </div>
         <hr>
         <h3>Active Logged-In Devices</h3>

@@ -1,0 +1,25 @@
+========================================================================
+  DOLPHIN HTTPS NAS — LICENSING & USAGE NOTICE (GPLv3 vs. COMMERCIAL)
+========================================================================
+
+Thank you for choosing Dolphin HTTPS NAS! Please review the licensing
+terms that apply to your installation before proceeding:
+
+1. PERSONAL & OPEN-SOURCE USE (FREE — GNU GPLv3)
+   - You may install, run, and modify Dolphin HTTPS NAS free of charge
+     for personal, home, educational, or standard open-source use under
+     the GNU General Public License v3.0 (GPLv3).
+   - If you distribute modified versions under GPLv3, you must retain
+     all copyright notices and release your complete source code under
+     GPLv3.
+
+2. BUSINESS, PROPRIETARY & WHITE-LABEL USE ($79 ONE-TIME LICENSE)
+   - If you are deploying Dolphin HTTPS NAS in a commercial/business
+     environment without GPLv3 copyleft obligations, rebranding/white-
+     labeling the interface, or bundling it into proprietary client
+     deliverables, a Commercial & White-Label License is required.
+   - Purchase your Commercial License ($79 one-time, zero subscriptions):
+     https://curtainbug.gumroad.com/l/mebmvx
+
+Support & Custom Enterprise Deployments: securecurtainos.bugs@gmail.com
+========================================================================

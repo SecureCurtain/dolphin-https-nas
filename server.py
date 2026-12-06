@@ -11,6 +11,12 @@ import time
 import webbrowser
 from pathlib import Path
 from typing import Dict, List
+import io
+import zipfile
+from fastapi import File, UploadFile
+from fastapi.responses import StreamingResponse
+import datetime as dt
+import shutil
 
 import uvicorn
 
@@ -106,11 +112,11 @@ class ShareItem(BaseModel):
     name: str
     path: str
 
-
 class SetupRequest(BaseModel):
     username: str
     password: str
-    shares: List[ShareItem]
+    shares: list[dict]
+    server_name: str = ""
 
 
 class LoginRequest(BaseModel):
@@ -196,19 +202,23 @@ def health():
 
 def get_user_sandbox_dir(cfg: dict, username: str) -> Path | None:
     """Create and return the isolated home directory for a non-admin user."""
-    shares = cfg.get("shares", [])
-    if not shares:
-        return None
-    base_root = Path(shares[0]["path"]).expanduser().resolve()
+    user = next((u for u in cfg.get("users", []) if u.get("username") == username), None)
+    if user and user.get("sandbox_root"):
+        base_root = Path(user["sandbox_root"]).expanduser().resolve()
+    else:
+        shares = cfg.get("shares", [])
+        if not shares:
+            return None
+        base_root = (Path(shares[0]["path"]).expanduser().resolve() / ".dolphin_users").resolve()
+
     safe_user = Path(username.strip()).name
     if not safe_user or safe_user in (".", ".."):
         return None
-    sandbox = (base_root / ".dolphin_users" / safe_user).resolve()
+    sandbox = (base_root / safe_user).resolve()
     if not sandbox.is_relative_to(base_root):
         return None
     sandbox.mkdir(parents=True, exist_ok=True)
     return sandbox
-
 
 @app.get("/api/auth/status")
 def auth_status(__Host_session: str | None = Cookie(default=None, alias="dolphin_session")):
@@ -235,6 +245,7 @@ def auth_status(__Host_session: str | None = Cookie(default=None, alias="dolphin
         "authenticated": logged_in,
         "shares": shares,
         "default_storage_path": str((Path.home() / "DolphinNAS").resolve()),
+        "server_name": (cfg or {}).get("server_name") or os.environ.get("DOLPHIN_NAS_NAME", ""),
     }
 
 
@@ -252,6 +263,8 @@ def auth_setup(payload: SetupRequest):
         "username": payload.username.strip(),
         "password_hash": ph.hash(payload.password),
         "shares": validated_shares,
+        "server_name": payload.server_name.strip() or os.environ.get("DOLPHIN_NAS_NAME", ""),
+
     }
     save_config(cfg)
     return {"status": "setup_complete"}
@@ -604,7 +617,145 @@ def get_system_telemetry(request: Request, session: dict = Depends(require_auth)
         "mdns_url": f"https://{mdns_host}:{port}",
         "webdav_url": f"https://{mdns_host}:{port}/webdav/",
         "lan_ips": ips,
+        "server_name": (load_config() or {}).get("server_name") or os.environ.get("DOLPHIN_NAS_NAME", ""),
     }
+def require_admin(session: dict = Depends(require_auth)) -> dict:
+    if session.get("role", "admin") != "admin":
+        raise HTTPException(status_code=403, detail="Administrator privileges required")
+    return session
+
+def _all_storage_roots(cfg: dict) -> list[Path]:
+    roots: list[Path] = []
+    for s in cfg.get("shares", []):
+        p = Path(s["path"]).expanduser().resolve()
+        if p.exists() and p.is_dir():
+            roots.append(p)
+    users_base = DATA_ROOT / ".dolphin_users"
+    if users_base.exists():
+        for udir in users_base.iterdir():
+            if udir.is_dir():
+                roots.append(udir.resolve())
+    return roots
+
+
+@app.post("/api/admin/maintenance/empty-trash")
+def admin_empty_all_trash(request: Request, session: dict = Depends(require_admin)):
+    cfg = load_config() or {}
+    removed_items = 0
+    freed_bytes = 0
+    for root in _all_storage_roots(cfg):
+        trash_dir = root / ".dolphin_trash"
+        if not trash_dir.exists() or not trash_dir.is_dir():
+            continue
+        for entry in list(trash_dir.iterdir()):
+            try:
+                if entry.is_dir():
+                    for f in entry.rglob("*"):
+                        if f.is_file():
+                            freed_bytes += f.stat().st_size
+                    shutil.rmtree(entry)
+                else:
+                    freed_bytes += entry.stat().st_size
+                    entry.unlink()
+                removed_items += 1
+            except OSError:
+                continue
+    client_ip = request.client.host if request.client else "-"
+    log_audit("MAINT_EMPTY_TRASH", client_ip, f"Removed={removed_items}, FreedBytes={freed_bytes}")
+    return {"status": "ok", "removed_items": removed_items, "freed_mb": round(freed_bytes / (1024 * 1024), 2)}
+
+
+@app.post("/api/admin/maintenance/prune-versions")
+def admin_prune_versions(request: Request, keep: int = 2, session: dict = Depends(require_admin)):
+    keep_count = max(0, min(keep, 20))
+    cfg = load_config() or {}
+    pruned_files = 0
+    freed_bytes = 0
+    for root in _all_storage_roots(cfg):
+        ver_dir = root / ".dolphin_versions"
+        if not ver_dir.exists() or not ver_dir.is_dir():
+            continue
+        groups: dict[str, list[Path]] = {}
+        for f in ver_dir.rglob("*"):
+            if not f.is_file():
+                continue
+            # Group snapshots belonging to the same original filename prefix
+            stem_key = f.name.rsplit(".v", 1)[0] if ".v" in f.name else f.stem
+            groups.setdefault(stem_key, []).append(f)
+        for _, snaps in groups.items():
+            snaps.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+            for old_snap in snaps[keep_count:]:
+                try:
+                    freed_bytes += old_snap.stat().st_size
+                    old_snap.unlink()
+                    pruned_files += 1
+                except OSError:
+                    continue
+    client_ip = request.client.host if request.client else "-"
+    log_audit("MAINT_PRUNE_VERSIONS", client_ip, f"Keep={keep_count}, Pruned={pruned_files}, FreedBytes={freed_bytes}")
+    return {"status": "ok", "pruned_files": pruned_files, "freed_mb": round(freed_bytes / (1024 * 1024), 2)}
+
+
+@app.get("/api/admin/backup/export-config")
+def admin_export_config(request: Request, session: dict = Depends(require_admin)):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for folder_name in ("data", "certs"):
+            folder = DATA_ROOT / folder_name
+            if not folder.exists():
+                continue
+            for item in folder.rglob("*"):
+                if item.is_file():
+                    arcname = f"{folder_name}/{item.relative_to(folder).as_posix()}"
+                    zf.write(item, arcname)
+    buf.seek(0)
+    client_ip = request.client.host if request.client else "-"
+    log_audit("CONFIG_EXPORTED", client_ip, "Downloaded full NAS config & certs .zip")
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="DolphinNAS-Backup-{stamp}.zip"'},
+    )
+
+
+@app.post("/api/admin/backup/restore-config")
+async def admin_restore_config(
+    request: Request,
+    archive: UploadFile = File(...),
+    session: dict = Depends(require_admin),
+):
+    raw = await archive.read()
+    if len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Backup archive exceeds 25 MB limit")
+
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        raise HTTPException(status_code=400, detail="Invalid .zip archive")
+
+    names = zf.namelist()
+    if "data/config.json" not in names:
+        raise HTTPException(status_code=400, detail="Backup .zip is missing data/config.json")
+
+    base_resolved = DATA_ROOT.resolve()
+    restored = 0
+    for info in zf.infolist():
+        if info.is_dir():
+            continue
+        rel_posix = info.filename.replace("\\", "/").lstrip("/")
+        if not (rel_posix.startswith("data/") or rel_posix.startswith("certs/")):
+            continue
+        dest = (DATA_ROOT / rel_posix).resolve()
+        if not dest.is_relative_to(base_resolved):
+            raise HTTPException(status_code=400, detail="Unsafe path detected in archive")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(zf.read(info.filename))
+        restored += 1
+
+    client_ip = request.client.host if request.client else "-"
+    log_audit("CONFIG_RESTORED", client_ip, f"Restored {restored} files from {archive.filename}")
+    return {"status": "ok", "restored_files": restored}
 
 @app.get("/api/admin/audit")
 def get_audit_logs(session: dict = Depends(require_auth)):
@@ -716,20 +867,25 @@ def dropbox_page(link_id: str, pin: str = ""):
     entry = _verify_link_entry(link_id, pin)
     if entry.get("kind") != "dropbox":
         raise HTTPException(status_code=400, detail="Not an upload drop-box link")
+    cfg = load_config() or {}
+    branding = cfg.get("branding", {})
+    raw_header = branding.get("dropbox_header") or f"Upload to: {entry['name']}"
+    safe_header = raw_header.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     safe_folder = entry["name"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     safe_pin = pin.replace('"', "&quot;")
+    has_logo = any((DATA_ROOT / "data").glob("custom_logo.*"))
+    logo_html = '<img src="/api/branding/logo" alt="Logo" style="max-height:42px;margin-bottom:12px;border-radius:4px;display:block;">' if has_logo else ""
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><title>Drop-Box: {safe_folder}</title>
 <style>body{{background:#1b1e20;color:#eff0f1;font-family:sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;margin:0}}
 .box{{background:#232629;border:1px solid #31363b;border-radius:8px;padding:24px;width:400px}}
 h2{{color:#3daee9;margin-top:0}}button{{background:#3daee9;color:#111;border:none;padding:10px 16px;border-radius:4px;font-weight:bold;cursor:pointer;margin-top:12px}}</style>
-</head><body><div class="box"><h2>Upload to: {safe_folder}</h2>
-<p>Select files to send directly into this folder:</p>
+</head><body><div class="box">{logo_html}<h2>{safe_header}</h2>
+<p>Select files to send directly into <strong>{safe_folder}</strong>:</p>
 <form method="post" enctype="multipart/form-data">
 <input type="hidden" name="pin" value="{safe_pin}">
 <input type="file" name="files" multiple required><br>
 <button type="submit">Upload Files</button></form></div></body></html>"""
-
 
 @app.post("/drop/{link_id}", response_class=HTMLResponse)
 async def dropbox_upload(
@@ -788,6 +944,199 @@ def root_handler(request: Request):
 
 app.mount("/static", StaticFiles(directory=str(APP_ROOT / "static")), name="static")
 
+@app.get("/api/admin/storage/pool-status")
+def admin_storage_pool_status(session: dict = Depends(require_admin)):
+    cfg = load_config() or {}
+    configured = []
+    known_paths = set()
+    for s in cfg.get("shares", []):
+        p = Path(s["path"]).expanduser().resolve()
+        known_paths.add(str(p))
+        exists = p.exists() and p.is_dir()
+        total_gb = used_gb = free_gb = pct = 0.0
+        if exists:
+            usage = shutil.disk_usage(p)
+            total_gb = round(usage.total / (1024 ** 3), 2)
+            used_gb = round(usage.used / (1024 ** 3), 2)
+            free_gb = round(usage.free / (1024 ** 3), 2)
+            pct = round((usage.used / usage.total) * 100, 1) if usage.total else 0.0
+        configured.append({
+            "id": s["id"],
+            "name": s["name"],
+            "path": str(p),
+            "online": s.get("online", True),
+            "exists": exists,
+            "total_gb": total_gb,
+            "used_gb": used_gb,
+            "free_gb": free_gb,
+            "percent_used": pct,
+            "warning_90": pct >= 90.0,
+        })
+
+    # Discover newly attached drives/volumes not yet added as shares
+    candidates: list[Path] = []
+    sys_name = platform.system().lower()
+    if sys_name == "windows":
+        import string
+        for letter in string.ascii_uppercase:
+            drv = Path(f"{letter}:\\")
+            if drv.exists():
+                candidates.append(drv)
+    elif sys_name == "darwin":
+        vols = Path("/Volumes")
+        if vols.exists():
+            candidates.extend(v for v in vols.iterdir() if v.is_dir())
+    else:
+        for base in (Path("/mnt"), Path("/media"), Path("/run/media")):
+            if not base.exists():
+                continue
+            for entry in base.iterdir():
+                if entry.is_dir():
+                    candidates.append(entry)
+                    # Also check /media/<user>/<drive> or /run/media/<user>/<drive>
+                    if base != Path("/mnt"):
+                        try:
+                            candidates.extend(sub for sub in entry.iterdir() if sub.is_dir())
+                        except OSError:
+                            pass
+
+    detected = []
+    seen = set()
+    for c in candidates:
+        try:
+            rp = c.resolve()
+            if str(rp) in seen or str(rp) in known_paths or not rp.exists():
+                continue
+            seen.add(str(rp))
+            usage = shutil.disk_usage(rp)
+            if usage.total < 1024 ** 3:  # Skip tiny virtual mounts (< 1 GB)
+                continue
+            detected.append({
+                "name": rp.name or str(rp).rstrip("\\/"),
+                "path": str(rp),
+                "total_gb": round(usage.total / (1024 ** 3), 2),
+                "free_gb": round(usage.free / (1024 ** 3), 2),
+            })
+        except OSError:
+            continue
+
+    return {"shares": configured, "detected_drives": detected}
+
+@app.post("/api/admin/storage/toggle-online")
+def admin_toggle_share_online(
+    request: Request,
+    share_id: str,
+    online: bool,
+    session: dict = Depends(require_admin),
+):
+    cfg = load_config()
+    if not cfg:
+        raise HTTPException(status_code=400, detail="Server setup incomplete")
+    target_share = next((s for s in cfg.get("shares", []) if s["id"] == share_id), None)
+    if not target_share:
+        raise HTTPException(status_code=404, detail="Share not found")
+    target_share["online"] = bool(online)
+    save_config(cfg)
+    client_ip = request.client.host if request.client else "-"
+    log_audit("SHARE_AVAILABILITY", client_ip, f"Share={share_id}, Online={bool(online)}")
+    return {"status": "ok", "share_id": share_id, "online": bool(online)}
+
+@app.post("/api/admin/users/migrate-sandbox")
+def admin_migrate_user_sandbox(
+    request: Request,
+    username: str,
+    target_dir: str,
+    session: dict = Depends(require_admin),
+):
+    cfg = load_config()
+    if not cfg:
+        raise HTTPException(status_code=400, detail="Server setup incomplete")
+    user_rec = next((u for u in cfg.get("users", []) if u.get("username") == username), None)
+    if not user_rec:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    dest_base = Path(target_dir).expanduser().resolve()
+    if not dest_base.exists() or not dest_base.is_dir():
+        raise HTTPException(status_code=400, detail="Target drive folder does not exist")
+
+    default_base = Path(cfg["shares"][0]["path"]).expanduser().resolve() / ".dolphin_users"
+    old_root = Path(user_rec.get("sandbox_root") or default_base).expanduser().resolve()
+    old_vault = old_root / username
+    new_root = dest_base / ".dolphin_users"
+    new_vault = new_root / username
+
+    if old_vault == new_vault:
+        return {"status": "ok", "message": "User vault is already on that drive"}
+
+    new_vault.mkdir(parents=True, exist_ok=True)
+    moved_files = 0
+    if old_vault.exists() and old_vault.is_dir():
+        shutil.copytree(old_vault, new_vault, dirs_exist_ok=True)
+        moved_files = sum(1 for f in new_vault.rglob("*") if f.is_file())
+        shutil.rmtree(old_vault)
+
+    user_rec["sandbox_root"] = str(new_root)
+    save_config(cfg)
+    client_ip = request.client.host if request.client else "-"
+    log_audit("SANDBOX_MIGRATED", client_ip, f"User={username}, NewRoot={new_root}, Files={moved_files}")
+    return {"status": "ok", "username": username, "new_path": str(new_vault), "moved_files": moved_files}
+@app.get("/api/branding")
+def get_branding():
+    cfg = load_config() or {}
+    branding = cfg.get("branding", {})
+    logo_file = DATA_ROOT / "data" / "custom_logo"
+    has_logo = any((DATA_ROOT / "data").glob("custom_logo.*"))
+    return {
+        "nas_title": branding.get("nas_title") or cfg.get("server_name") or os.environ.get("DOLPHIN_NAS_NAME", ""),
+        "dropbox_header": branding.get("dropbox_header", ""),
+        "has_logo": has_logo,
+    }
+
+@app.get("/api/branding/logo")
+def get_branding_logo():
+    matches = list((DATA_ROOT / "data").glob("custom_logo.*"))
+    if not matches:
+        raise HTTPException(status_code=404, detail="No custom logo uploaded")
+    return FileResponse(matches[0])
+
+@app.post("/api/admin/branding")
+async def update_branding(
+    request: Request,
+    nas_title: str = "",
+    dropbox_header: str = "",
+    logo: UploadFile | None = File(default=None),
+    clear_logo: bool = False,
+    session: dict = Depends(require_admin),
+):
+    cfg = load_config()
+    if not cfg:
+        raise HTTPException(status_code=400, detail="Server setup incomplete")
+
+    branding = cfg.setdefault("branding", {})
+    branding["nas_title"] = nas_title.strip()[:80]
+    branding["dropbox_header"] = dropbox_header.strip()[:140]
+    if branding["nas_title"]:
+        cfg["server_name"] = branding["nas_title"]
+
+    data_dir = DATA_ROOT / "data"
+    if clear_logo:
+        for old in data_dir.glob("custom_logo.*"):
+            old.unlink(missing_ok=True)
+    elif logo and logo.filename:
+        ext = Path(logo.filename).suffix.lower()
+        if ext not in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+            raise HTTPException(status_code=400, detail="Logo must be PNG, JPG, WEBP, or SVG")
+        raw = await logo.read()
+        if len(raw) > 2 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Logo file must be under 2 MB")
+        for old in data_dir.glob("custom_logo.*"):
+            old.unlink(missing_ok=True)
+        (data_dir / f"custom_logo{ext}").write_bytes(raw)
+
+    save_config(cfg)
+    client_ip = request.client.host if request.client else "-"
+    log_audit("BRANDING_UPDATED", client_ip, f"Title='{branding['nas_title']}'")
+    return {"status": "ok"}
 
 if __name__ == "__main__":
     import argparse
@@ -795,13 +1144,20 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Dolphin HTTPS Self-Hosted NAS")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8443)
+    parser.add_argument("--name", default="", help="Custom NAS designation / mDNS hostname alias (e.g. office-vault)")
+    parser.add_argument("--mdns", action="store_true", help="Broadcast mDNS discovery")
     parser.add_argument("--apply-firewall", action="store_true", help="Configure OS firewall for LAN-only access")
     parser.add_argument("--install-service", action="store_true", help="Install OS background service")
     parser.add_argument("--trust-cert", action="store_true", help="Install local TLS cert into OS Trusted Root store")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser on startup")
     args = parser.parse_args()
 
-    cert_file, key_file = ensure_certs(str(DATA_ROOT / "certs"))
+    cfg_init = load_config() or {}
+    nas_label = args.name.strip() or cfg_init.get("server_name", "")
+    if nas_label:
+        os.environ["DOLPHIN_NAS_NAME"] = nas_label
+
+    cert_file, key_file = ensure_certs(str(DATA_ROOT / "certs"), custom_name=nas_label)
 
     if args.trust_cert or args.apply_firewall:
         ok, msg = install_trusted_cert(cert_file)
@@ -822,14 +1178,14 @@ if __name__ == "__main__":
     app.include_router(files_router)
     app.include_router(webdav_router)
     app.include_router(backup_router)
-    from power_keepalive import prevent_system_sleep
-    print(f"Power Keep-Alive: {prevent_system_sleep()}")
     start_backup_scheduler()
 
     if not args.no_browser and not args.install_service:
         threading.Timer(1.5, lambda: webbrowser.open(f"https://localhost:{args.port}")).start()
-    from service_setup import start_sleep_inhibitor
+
+    from service_setup import start_mdns_alias, start_sleep_inhibitor
     print(start_sleep_inhibitor())
+    print(start_mdns_alias(nas_label, args.port))
 
     uvicorn.run(
         app,

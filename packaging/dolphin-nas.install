@@ -10,6 +10,7 @@ EOF
   /usr/bin/dolphin-nas --trust-cert >/dev/null 2>&1 || true
   echo "Dolphin HTTPS NAS installed. Avahi (.local) auto-restart & TLS trust enabled."
   echo "Run 'dolphin-nas --install-service' as your user to enable auto-start on login."
+  echo "Licensing: Free for personal/open-source use (GPLv3). Commercial/White-Label License (\$79): https://curtainbug.gumroad.com/l/mebmvx"
 }
 
 post_upgrade() {

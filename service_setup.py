@@ -188,3 +188,39 @@ def start_sleep_inhibitor() -> str:
     except Exception as exc:
         return f"Sleep inhibitor skipped: {exc}"
     return "Sleep inhibitor unsupported on this OS"
+
+_ZC_INSTANCE = None
+
+def start_mdns_alias(custom_name: str, port: int = 8443) -> str:
+    """Broadcast Dolphin NAS availability and <custom_name>.local via mDNS/DNS-SD."""
+    global _ZC_INSTANCE
+    try:
+        import socket
+        from zeroconf import ServiceInfo, Zeroconf  # type: ignore[import-not-found]
+        from tls_setup import get_local_ips
+
+        ips = [ip for ip in get_local_ips() if not ip.startswith("127.")]
+        if not ips:
+            return "mDNS broadcast skipped: no LAN IPv4 address"
+
+        host_label = socket.gethostname().split(".")[0]
+        clean_tag = "".join(ch if ch.isalnum() or ch == "-" else "-" for ch in (custom_name or host_label).lower()).strip("-")
+        fqdn = f"{clean_tag}.local."
+        service_label = f"DolphinNAS ({custom_name or host_label})"
+        packed_ips = [socket.inet_aton(ip) for ip in ips]
+        props = {"name": (custom_name or host_label).encode("utf-8"), "path": b"/webdav/"}
+
+        _ZC_INSTANCE = Zeroconf()
+        for svc_type in ("_https._tcp.local.", "_webdavs._tcp.local."):
+            info = ServiceInfo(
+                svc_type,
+                f"{service_label}.{svc_type}",
+                addresses=packed_ips,
+                port=port,
+                properties=props,
+                server=fqdn,
+            )
+            _ZC_INSTANCE.register_service(info, allow_name_change=True)
+        return f"Broadcasting mDNS discovery '{service_label}' at https://{clean_tag}.local:{port}"
+    except Exception as exc:
+        return f"mDNS broadcast skipped: {exc}"

@@ -29,6 +29,7 @@ INNER_EOF
 systemctl daemon-reload >/dev/null 2>&1 || true
 systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
 /usr/bin/dolphin-nas --trust-cert --apply-firewall --no-browser >/dev/null 2>&1 || true
+echo "Licensing: Free for personal/open-source use (GPLv3). Commercial/White-Label License (\$79): https://curtainbug.gumroad.com/l/mebmvx"
 EOF
 chmod 0755 "$PKG_DIR/DEBIAN/postinst"
 

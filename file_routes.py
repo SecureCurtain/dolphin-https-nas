@@ -85,10 +85,12 @@ def resolve_share_target(share_id: str, rel_path: str) -> Path:
             raise HTTPException(status_code=404, detail="User sandbox not found")
         return safe_resolve_path(str(sandbox), rel_path)
 
-    share_map = {s["id"]: s["path"] for s in cfg.get("shares", [])}
-    if share_id not in share_map:
+    share_rec = next((s for s in cfg.get("shares", []) if s["id"] == share_id), None)
+    if not share_rec:
         raise HTTPException(status_code=404, detail="Unknown storage share")
-    return safe_resolve_path(share_map[share_id], rel_path)
+    if not share_rec.get("online", True):
+        raise HTTPException(status_code=503, detail=f"Drive '{share_rec['name']}' is currently offline for maintenance")
+    return safe_resolve_path(share_rec["path"], rel_path)
 
 
 @router.get("/list")

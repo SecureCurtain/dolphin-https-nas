@@ -93,6 +93,9 @@ def resolve_dav_path(cfg: dict, user_rec: dict, sub_path: str, write_required: b
     )
     if not matched:
         raise HTTPException(status_code=404, detail="Share not found")
+    if not matched.get("online", True) and role != "admin":
+        raise HTTPException(status_code=503, detail=f"Drive '{matched['name']}' is currently offline for maintenance")
+
     real_id = matched["id"]
     if role != "admin":
         perm = user_rec.get("permissions", {}).get(real_id, "none")
@@ -159,7 +162,7 @@ async def handle_webdav(request: Request, full_path: str = ""):
                         multistatus.append(_prop_xml(f"/webdav/home_{urllib.parse.quote(uname)}/", "My Private Files", True, 0, sb.stat().st_mtime))
                 perms = user_rec.get("permissions", {})
                 for s in cfg.get("shares", []):
-                    if role != "admin" and perms.get(s["id"], "none") == "none":
+                    if role != "admin" and (perms.get(s["id"], "none") == "none" or not s.get("online", True)):
                         continue
                     s_root = Path(s["path"]).expanduser().resolve()
                     mtime = s_root.stat().st_mtime if s_root.exists() else dt.datetime.now().timestamp()

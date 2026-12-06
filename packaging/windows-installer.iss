@@ -13,6 +13,7 @@ OutputBaseFilename=DolphinNAS-{#MyAppVersion}-Windows-Setup
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=admin
+InfoBeforeFile=INSTALL_LICENSE_NOTICE.txt
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional icons:"
