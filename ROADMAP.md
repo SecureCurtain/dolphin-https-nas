@@ -49,14 +49,17 @@
   - [ ] Manual TLS leaf certificate rotation button, downloadable `audit.log` report, and configurable session timeout / lockout thresholds
 
 - [ ] **Phase 9 (`v2.5.0`) — Off-Site Encrypted Sync & Secure Mobile Camera Roll Ingestion**
+    - [ ] **Clean CLI Setup Exit & Stale-Port Reclaim:** Exit immediately after `--install-service` / `--apply-firewall` / `--trust-cert` administrative commands instead of launching a duplicate Uvicorn process, and automatically reclaim stale port `8443` listeners on startup
+
   - [ ] Optional encrypted off-site backup target (Backblaze B2 / S3 / SFTP via Rclone) for 3-2-1 disaster recovery
   - [ ] **Isolated Mobile Vault & AV Scan Gate (`Mobile_Uploads/`):** Route all files originating from or modified by iOS/Android devices into an isolated `Mobile_Uploads/` sandbox subfolder and run automated host AV scans (`ClamAV` on Linux/macOS, `Windows Defender MpCmdRun` on Windows, plus built-in magic-byte/polyglot verification) with automatic quarantine on threat detection
   - [ ] **Mobile Sync Clients:** One-tap PWA Camera Roll uploader + iOS Shortcuts automation & lightweight Android/iOS companion sync helper
-
-
+  - [ ] include a script to install a cron job to auto-start all services in case of reboot. Ex: power outage, locked computer...
+- [ ] Design a SecureCurtain Website that has package and payment options. This must include different pages that cover ALL aspects of each app. Each page has a highlevel description of each function with hotlinks to other pages that go more in depth about that part of the app or that part of the function.
 - [ ] **Phase 10 (`v2.6.0`) — Thick Client Desktop Agent (Folder Redirection)**
   - [ ] Cross-platform desktop background agent (Windows, Linux, macOS) to transparently redirect user folders (`Desktop`, `Documents`, `Pictures`, `Downloads`) and application data profiles onto Dolphin NAS shares
-
+ - [ ] Built in WATCHDOG to make sure services are running and stay running and an in depth logger that records all service crashes and restarts, with all login attempts, both successful and failed. 
+ - [ ] Browser extension that auto-reconnects after the server restarts.
 ---
 
 ## Go-To-Market & $0-Capital Launch Checklist

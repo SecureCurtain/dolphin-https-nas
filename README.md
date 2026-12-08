@@ -20,7 +20,9 @@ Dolphin HTTPS NAS is free and open-source for personal and standard GPLv3 use. F
 
 ## ✨ Key Features
 
-* **🔒 Strict HTTPS-Only Architecture (Zero HTTP):** Automatically generates a 4096-bit RSA self-signed X.509 certificate on first boot with Subject Alternative Names (SANs) tailored to your machine's local LAN IP addresses.
+* **🔒 Strict HTTPS-Only Architecture (Zero HTTP):** Automatically generates a ECDSA P-256 self-signed X.509 certificate on first boot with Subject Alternative Names (SANs) tailored to your machine's local LAN IP addresses.
+* **Universal Dual-Stack IPv4 & IPv6 Networking:** Binds a true dual-stack socket (`IPV6_V6ONLY=0`) with automatic Zeroconf/mDNS broadcasting (`_https._tcp` & `_webdavs._tcp`), allowing IPv4-only and IPv6-only devices across Windows, Linux, and macOS to connect simultaneously via `https://<hostname>.local:8443` or direct LAN IPs.
+
 * **🎨 KDE Dolphin Breeze Dark UI:** Pure HTML5, CSS3, and vanilla JavaScript (zero external CDNs or tracking) replicating Dolphin's toolbar, breadcrumb location bar, Left Places sidebar, live disk usage bar, Icons/Details view modes, right-click context menu, drag-and-drop uploads, and live media preview panel.
 * **💾 Multi-Drive, Folder & Pool Support:** Serve your home directory, external drives, or storage pools as separate named shares—add or remove storage roots anytime from the web UI.
 * **🛡️ Defense-in-Depth Security:**
@@ -34,35 +36,32 @@ Dolphin HTTPS NAS is free and open-source for personal and standard GPLv3 use. F
 
 ## 📦 Installation
 
-Download the latest package for your OS from the [**Releases**](../../releases) page:
+Download the installer for your operating system from the [Releases](https://github.com) page:
 
-### 🪟 Windows 11 / 10
-1. Run `DolphinNAS-1.0.0-Windows-Setup.exe`.
-2. Leave the post-install checkbox enabled to automatically configure Windows Defender Firewall (`LocalSubnet` only) and start Dolphin NAS on login.
+- **Windows 10/11:** Run `DolphinNAS-2.4.1-Windows-Setup.exe` (automatically configures LAN-only Windows Firewall rules and startup task).
+- **Arch Linux:**
+  ```bash
+  sudo pacman -U dolphin-nas-2.4.1-1-x86_64.pkg.tar.zst
+  sudo dolphin-nas --apply-firewall
+  dolphin-nas --install-service
+  ```
+- **Debian / Ubuntu:**
+  ```bash
+  sudo apt install ./dolphin-nas_2.4.1_amd64.deb
+  sudo dolphin-nas --apply-firewall
+  dolphin-nas --install-service
+  ```
+- **macOS:** Open `DolphinNAS-2.4.1-macOS.dmg` and drag `DolphinNAS.app` to Applications.
 
-### 🐧 Arch Linux
-```bash
-sudo pacman -U dolphin-nas-1.0.0-1-x86_64.pkg.tar.zst
-sudo dolphin-nas --apply-firewall
-dolphin-nas --install-service
-sudo loginctl enable-linger \$USER
-```
+Open **`https://localhost:8443`** on the host (or **`https://<hostname>.local:8443`** from another device on your Wi-Fi) to create your admin account and add your storage folders.
 
-### 🐧 Debian / Ubuntu
-```bash
-sudo apt install ./dolphin-nas_1.0.0_amd64.deb
-sudo dolphin-nas --apply-firewall
-dolphin-nas --install-service
-sudo loginctl enable-linger \$USER
-```
+---
 
-### 🍎 macOS
-1. Open `DolphinNAS-1.0.0-macOS.dmg` and drag **DolphinNAS** into **Applications**.
-2. Lock down the firewall and register the LaunchAgent:
-   ```bash
-   sudo /Applications/DolphinNAS.app/Contents/MacOS/DolphinNAS --apply-firewall
-   /Applications/DolphinNAS.app/Contents/MacOS/DolphinNAS --install-service
-   ```
+## License
+
+Released under the **GNU General Public License v3.0 (GPL-3.0)**. Commercial & White-Label Licenses ($79 one-time) are available **[on Gumroad](https://gumroad.com)**, or contact **`securecurtainos.bugs@gmail.com`** for turnkey deployment and custom quotes.
+
+---
 
 ---
 
@@ -97,15 +96,15 @@ python server.py
 ## 📄 License
 
 Distributed under the **GNU General Public License v3.0 (GPL-3.0)**.
-# Dolphin HTTPS NAS (`v2.0.0`)
+# Dolphin HTTPS NAS (`v2.4.1`)
 
-A lightweight, cross-platform, self-hosted **HTTPS Network Attached Storage (NAS)** server featuring a dark **KDE Dolphin** web interface, native **WebDAV** drive mounting, zero-config **`.local` mDNS** discovery, automated backups, file versioning, multi-user RBAC, and **TOTP Two-Factor Authentication (2FA)**—with **zero external CDNs** and **zero cloud dependencies**.
+A lightweight, cross-platform, self-hosted **HTTPS Network Attached Storage (NAS)** server featuring a dark **KDE Dolphin Like** web interface, native **WebDAV** drive mounting, zero-config **`.local` mDNS** discovery, automated backups, file versioning, multi-user RBAC, and **TOTP Two-Factor Authentication (2FA)**—with **zero external CDNs** and **zero cloud dependencies**.
 
 ---
 
 ## Core Features
 
-### KDE Dolphin Web Interface
+### KDE Dolphin Like Web Interface
 - **Breeze Dark File Manager:** Icons & Details views, breadcrumb navigation, real-time filter, and recursive subfolder search (`*.py`, wildcards).
 - **Split-Pane (`F3`) Transfers:** Side-by-side dual-pane browser for instant cross-drive Copy and Move operations.
 - **Multi-Select & Desktop Hotkeys:** Checkbox batch bar (`Download .zip`, `Copy -> Split`, `Move -> Split`, `Trash Selected`) plus native hotkeys (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A`, `F2`, `Delete`, `Backspace`, `F5`).
@@ -117,7 +116,7 @@ A lightweight, cross-platform, self-hosted **HTTPS Network Attached Storage (NAS
 
 ### Native OS & Mobile Mounting
 - **Zero-Config `.local` Access:** Connect from any device on your LAN at `https://<hostname>.local:8443`—no router static-IP setup required.
-- **Built-In HTTPS WebDAV (`/webdav/`):** Mount your NAS directly as a native drive (`Z:\` in Windows File Explorer, `webdavs://<hostname>.local:8443/webdav/` in KDE Dolphin, or macOS Finder).
+- **Built-In HTTPS WebDAV (`/webdav/`):** Mount your NAS directly as a native drive (`Z:\` in Windows File Explorer, `webdavs://<hostname>.local:8443/webdav/` in File Manager, or macOS Finder).
 - **Progressive Web App (PWA):** Installable as a standalone app on Android, iOS, Windows, and Linux.
 
 ### Reliability & Automated Backups
@@ -126,7 +125,7 @@ A lightweight, cross-platform, self-hosted **HTTPS Network Attached Storage (NAS
 - **Scheduled Mirror Backups:** Automated background folder-to-folder sync jobs across drives with manual `Run Now` triggers.
 
 ### Zero-Trust LAN Security
-- **Auto-Renewing 4096-Bit RSA TLS:** Automatically generates and refreshes SAN certificates whenever your host LAN IP or `.local` hostname changes.
+- **Auto-Renewing ECDSA P-256 TLS:** Automatically generates and refreshes SAN certificates whenever your host LAN IP or `.local` hostname changes.
 - **Multi-User RBAC & TOTP 2FA:** Admin and standard user accounts with per-share `Read-Only`, `Read/Write`, or `No Access` permissions, plus RFC 6238 authenticator-app 2FA.
 - **Expiring Share Links & Upload Drop-Boxes:** Generate time-limited, PIN-protected file download links (`/s/...`) or upload-only folder drop-boxes (`/drop/...`) that persist across restarts.
 - **Live Telemetry & Security Audit Log:** Real-time CPU, RAM, uptime, active session revocation, and append-only login/share audit logs.
@@ -135,28 +134,31 @@ A lightweight, cross-platform, self-hosted **HTTPS Network Attached Storage (NAS
 
 ## Quick Installation
 
-Download the latest **`v2.0.0`** package for your operating system from the [Releases](https://github.com) page:
+Download the installer for your operating system from the [Releases](https://github.com) page:
 
-- **Windows 10/11:** Run `DolphinNAS-2.0.0-Windows-Setup.exe` (automatically configures LAN-only Windows Firewall rules and startup task).
+- **Windows 10/11:** Run `DolphinNAS-2.4.1-Windows-Setup.exe` (automatically configures LAN-only Windows Firewall rules and startup task).
 - **Arch Linux:**
   ```bash
-  sudo pacman -U dolphin-nas-2.0.0-1-x86_64.pkg.tar.zst
-  dolphin-nas --apply-firewall --install-service
+  sudo pacman -U dolphin-nas-2.4.1-1-x86_64.pkg.tar.zst
+  sudo dolphin-nas --apply-firewall
+  dolphin-nas --install-service
   ```
 - **Debian / Ubuntu:**
   ```bash
-  sudo apt install ./dolphin-nas_2.0.0_amd64.deb
-  dolphin-nas --apply-firewall --install-service
+  sudo apt install ./dolphin-nas_2.4.1_amd64.deb
+  sudo dolphin-nas --apply-firewall
+  dolphin-nas --install-service
   ```
-- **macOS:** Open `DolphinNAS-2.0.0-macOS.dmg` and drag `DolphinNAS.app` to Applications.
+- **macOS:** Open `DolphinNAS-2.4.1-macOS.dmg` and drag `DolphinNAS.app` to Applications.
 
-Open **`https://localhost:8443`** on the host (or **`https://<hostname>.local:8443`** from another device on your Wi-Fi) to create your admin account and add your storage folders.
+Open **`https://localhost:8443`** on the host (or **`https://<hostname>.local:8443`** / direct LAN IPv4 or IPv6 address from any device on your Wi-Fi) to create your admin account and add your storage folders.
+
 
 ---
 
 ## License
 
-Released under the **GNU General Public License v3.0 (GPL-3.0)**. Commercial white-label licenses are available ** https://curtainbug.gumroad.com/l/mebmvx **, or contact **`securecurtainos.bugs@gmail.com`** for turnkey deployment and custom quotes.
+Released under the **GNU General Public License v3.0 (GPL-3.0)**. Commercial & White-Label Licenses ($79 one-time) are available **[on Gumroad](https://curtainbug.gumroad.com/l/mebmvx)**, or contact **`securecurtainos.bugs@gmail.com`** for turnkey deployment and custom quotes.
 
 ---
 
