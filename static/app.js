@@ -90,7 +90,7 @@ $("auth-form").addEventListener("submit", async (e) => {
   const username = $("auth-user").value.trim();
   const password = $("auth-pass").value;
   try {
-        if (isSetupMode) {
+    if (isSetupMode) {
       const serverName = ($("setup-server-name")?.value || "").trim();
       const shareName = $("setup-share-name").value.trim() || "Home";
       const sharePath = $("setup-share-path").value.trim() || "~";
@@ -113,22 +113,22 @@ $("auth-form").addEventListener("submit", async (e) => {
       isSetupMode = false;
     }
 
-         const loginRes = await apiFetch("/api/auth/login", {
-       method: "POST",
-       headers: { "Content-Type": "application/json" },
-       body: JSON.stringify({
-         username,
-         password,
-         totp_code: document.getElementById("login-totp").value.trim(),
-       }),
-     });
+    const loginRes = await apiFetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username,
+        password,
+        totp_code: document.getElementById("login-totp").value.trim(),
+      }),
+    });
 
     csrfToken = loginRes.csrf_token;
     $("auth-pass").value = "";
     const status = await apiFetch("/api/auth/status");
     shares = status.shares || [];
     enterApp();
-    } catch (err) {
+  } catch (err) {
     if (err.message === "2FA_REQUIRED") {
       document.getElementById("login-2fa-wrap").classList.remove("hidden");
       document.getElementById("login-totp").focus();
@@ -137,8 +137,8 @@ $("auth-form").addEventListener("submit", async (e) => {
     }
     showAuthError(err.message);
   }
-
 });
+
 function enterApp() {
   $("auth-modal").classList.add("hidden");
   $("app-shell").classList.remove("hidden");
