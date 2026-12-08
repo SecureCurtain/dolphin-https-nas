@@ -6,6 +6,7 @@ import tarfile
 import fnmatch
 import hashlib
 import tempfile
+import mimetypes
 from starlette.background import BackgroundTask
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from pydantic import BaseModel
 
-from server import BLOCKED_NAMES, get_user_sandbox_dir, load_config, log_audit, require_auth, safe_resolve_path
+from server import BLOCKED_NAMES, get_user_sandbox_dir, DATA_ROOT, load_config, log_audit, require_auth, safe_resolve_path
 
 async def enforce_share_rbac(request: Request, session: dict = Depends(require_auth)) -> None:
     if session.get("role", "admin") == "admin":
@@ -221,8 +222,6 @@ async def upload_file(
             out.write(chunk)
     return {"status": "uploaded", "name": safe_name}
 
-
-
 @router.get("/download")
 def download_item(share: str = Query(...), path: str = Query(...)):
     target = resolve_share_target(share, path)
@@ -232,17 +231,27 @@ def download_item(share: str = Query(...), path: str = Query(...)):
     if target.is_file():
         return FileResponse(path=target, filename=target.name)
 
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+    tmp_dir = DATA_ROOT / "data"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(dir=str(tmp_dir), delete=False, suffix=".zip")
     tmp_path = Path(tmp.name)
     tmp.close()
 
-    with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for item in target.rglob("*"):
-            if any(p.lower() in BLOCKED_NAMES or p in (".dolphin_trash", ".dolphin_versions")
-for p in item.parts):
-                continue
-            if item.is_file():
-                zf.write(item, arcname=item.relative_to(target.parent))
+    try:
+        with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zf:
+            for item in target.rglob("*"):
+                if any(
+                    p.lower() in BLOCKED_NAMES or p in (".dolphin_trash", ".dolphin_versions")
+                    for p in item.parts
+                ):
+                    continue
+                if item.is_file():
+                    zf.write(item, arcname=item.relative_to(target.parent))
+    except OSError as exc:
+        tmp_path.unlink(missing_ok=True)
+        if getattr(exc, "errno", None) == 28:
+            raise HTTPException(status_code=507, detail="Insufficient disk space to build ZIP archive")
+        raise
 
     return FileResponse(
         path=tmp_path,
@@ -250,15 +259,10 @@ for p in item.parts):
         media_type="application/zip",
         background=BackgroundTask(lambda: tmp_path.unlink(missing_ok=True)),
     )
-
-import mimetypes
-
-
 class SaveTextRequest(BaseModel):
     share: str
     path: str
     content: str
-
 
 @router.get("/stream")
 def stream_media(
@@ -569,24 +573,34 @@ def batch_download_zip(payload: BatchPathsRequest):
     if not payload.paths:
         raise HTTPException(status_code=400, detail="No items selected")
 
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+    tmp_dir = DATA_ROOT / "data"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(dir=str(tmp_dir), delete=False, suffix=".zip")
     tmp_path = Path(tmp.name)
     tmp.close()
 
-    with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for rel in payload.paths:
-            target = resolve_share_target(payload.share, rel)
-            if not target.exists():
-                continue
-            if target.is_file():
-                zf.write(target, arcname=target.name)
-            else:
-                for item in target.rglob("*"):
-                    if any(p.lower() in BLOCKED_NAMES or p in (".dolphin_trash", ".dolphin_versions")
-for p in item.parts):
-                        continue
-                    if item.is_file():
-                        zf.write(item, arcname=item.relative_to(target.parent))
+    try:
+        with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zf:
+            for rel in payload.paths:
+                target = resolve_share_target(payload.share, rel)
+                if not target.exists():
+                    continue
+                if target.is_file():
+                    zf.write(target, arcname=target.name)
+                else:
+                    for item in target.rglob("*"):
+                        if any(
+                            p.lower() in BLOCKED_NAMES or p in (".dolphin_trash", ".dolphin_versions")
+                            for p in item.parts
+                        ):
+                            continue
+                        if item.is_file():
+                            zf.write(item, arcname=item.relative_to(target.parent))
+    except OSError as exc:
+        tmp_path.unlink(missing_ok=True)
+        if getattr(exc, "errno", None) == 28:
+            raise HTTPException(status_code=507, detail="Insufficient disk space to build ZIP archive")
+        raise
 
     return FileResponse(
         path=tmp_path,
@@ -594,6 +608,7 @@ for p in item.parts):
         media_type="application/zip",
         background=BackgroundTask(lambda: tmp_path.unlink(missing_ok=True)),
     )
+
 
 @router.get("/checksum")
 def file_checksum(share: str = Query(...), path: str = Query(...)):

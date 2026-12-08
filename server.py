@@ -56,6 +56,8 @@ app = FastAPI()
 APP_ROOT = get_resource_dir()
 DATA_ROOT = get_data_dir()
 (DATA_ROOT / "data").mkdir(exist_ok=True)
+for stale_zip in (DATA_ROOT / "data").glob("tmp*.zip"):
+    stale_zip.unlink(missing_ok=True)
 
 cert_path, key_path = ensure_certs(str(DATA_ROOT / "certs"))
 CONFIG_PATH = DATA_ROOT / "data" / "config.json"
