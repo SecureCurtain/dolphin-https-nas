@@ -27,7 +27,7 @@ from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException,
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-
+from mobile_security import router as mobile_router
 from tls_setup import ensure_certs, get_local_dns_names, get_local_ips, install_trusted_cert
 
 
@@ -1151,6 +1151,7 @@ if __name__ == "__main__":
     parser.add_argument("--mdns", action="store_true", help="Broadcast mDNS discovery")
     parser.add_argument("--apply-firewall", action="store_true", help="Configure OS firewall for LAN-only access")
     parser.add_argument("--install-service", action="store_true", help="Install OS background service")
+    parser.add_argument("--install-cron", action="store_true", help="Install @reboot cron / boot recovery task")
     parser.add_argument("--trust-cert", action="store_true", help="Install local TLS cert into OS Trusted Root store")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser on startup")
     args = parser.parse_args()
@@ -1171,8 +1172,16 @@ if __name__ == "__main__":
         print(configure_lan_firewall(args.port))
 
     if args.install_service:
-        from service_setup import install_os_service
+        from service_setup import install_os_service, install_reboot_cron
         print(install_os_service(args.port))
+        print(install_reboot_cron(args.port))
+
+    if args.install_cron:
+        from service_setup import install_reboot_cron
+        print(install_reboot_cron(args.port))
+
+    if args.install_service or args.apply_firewall or args.trust_cert or args.install_cron:
+        sys.exit(0)
 
     sys.modules["server"] = sys.modules[__name__]
     from file_routes import router as files_router
@@ -1181,6 +1190,9 @@ if __name__ == "__main__":
     app.include_router(files_router)
     app.include_router(webdav_router)
     app.include_router(backup_router)
+    
+    app.include_router(mobile_router)
+
     start_backup_scheduler()
 
     if not args.no_browser and not args.install_service:
@@ -1189,6 +1201,8 @@ if __name__ == "__main__":
     from service_setup import start_mdns_alias, start_sleep_inhibitor
     print(start_sleep_inhibitor())
     print(start_mdns_alias(nas_label, args.port))
+    from service_setup import reclaim_stale_port
+    print(reclaim_stale_port(args.port))
 
     bind_socks = []
     if args.host == "::":

@@ -224,3 +224,54 @@ def start_mdns_alias(custom_name: str, port: int = 8443) -> str:
         return f"Broadcasting mDNS discovery '{service_label}' at https://{clean_tag}.local:{port}"
     except Exception as exc:
         return f"mDNS broadcast skipped: {exc}"
+
+def reclaim_stale_port(port: int = 8443) -> str:
+    """Terminate any lingering DolphinNAS process holding the target port before binding."""
+    my_pid = os.getpid()
+    parent_pid = os.getppid()
+    system = platform.system().lower()
+    killed = []
+    try:
+        if system == "windows":
+            out = subprocess.check_output(["netstat", "-ano", "-p", "TCP"], text=True, stderr=subprocess.DEVNULL)
+            for line in out.splitlines():
+                if f":{port}" in line and "LISTENING" in line:
+                    parts = line.split()
+                    pid = int(parts[-1])
+                    if pid not in (0, 4, my_pid, parent_pid):
+                        subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+                        killed.append(pid)
+        else:
+            out = subprocess.check_output(["lsof", "-t", f"-i:{port}"], text=True, stderr=subprocess.DEVNULL)
+            for raw_pid in out.split():
+                pid = int(raw_pid.strip())
+                if pid not in (my_pid, parent_pid):
+                    os.kill(pid, 9)
+                    killed.append(pid)
+    except Exception:
+        pass
+    return f"Reclaimed stale port {port} from PIDs {killed}" if killed else f"Port {port} clear"
+
+def install_reboot_cron(port: int = 8443) -> str:
+    """Ensure @reboot cron entry exists on Linux/macOS (or ONSTART task on Windows) for power-outage recovery."""
+    is_frozen = getattr(sys, "frozen", False)
+    app_dir = Path(sys.executable).resolve().parent if is_frozen else Path(__file__).resolve().parent
+    runner = Path(sys.executable).resolve()
+    system = platform.system().lower()
+
+    if system == "windows":
+        cmd = f'"{runner}" --host :: --port {port} --no-browser' if is_frozen else f'"{runner}" "{app_dir / "server.py"}" --host :: --port {port} --no-browser'
+        subprocess.run(
+            ["schtasks", "/Create", "/TN", "DolphinNAS_BootRecovery", "/TR", cmd, "/SC", "ONSTART", "/RU", "SYSTEM", "/F"],
+            capture_output=True,
+        )
+        return "Windows ONSTART boot recovery task registered"
+
+    exec_cmd = f"{runner} --host :: --port {port} --no-browser" if is_frozen else f"{runner} {app_dir / 'server.py'} --host :: --port {port} --no-browser"
+    cron_line = f"@reboot sleep 10 && {exec_cmd} >> /tmp/dolphin-nas.log 2>&1"
+    existing = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+    lines = [l for l in (existing.stdout or "").splitlines() if "dolphin-nas" not in l and "DolphinNAS" not in l]
+    lines.append(cron_line)
+    new_cron = "\n".join(lines) + "\n"
+    subprocess.run(["crontab", "-"], input=new_cron, text=True, check=True)
+    return "Installed @reboot cron job for automatic power-outage recovery"

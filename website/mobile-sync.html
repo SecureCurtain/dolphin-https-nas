@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Isolated Mobile Vault &amp; AV Scan Gate | SecureCurtain</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="nav">
+    <a href="index.html" class="brand">🛡️ Secure<span>Curtain</span></a>
+    <div class="nav-links">
+      <a href="index.html">Overview</a>
+      <a href="dolphin-nas.html">Dolphin HTTPS NAS</a>
+      <a href="security.html">Security &amp; 2-Tier PKI</a>
+      <a href="mobile-sync.html" class="active">Mobile Vault &amp; AV Gate</a>
+      <a href="pricing.html">Packages &amp; Pricing</a>
+      <a href="https://gumroad.com" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Buy Commercial License ($79)</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="badge">iOS &amp; Android Wi-Fi Sync • Mandatory AV Inspection</div>
+    <h1 class="section-title">Isolated Mobile Vault &amp; Automated AV Scan Gate</h1>
+    <p class="section-sub">Phones and tablets roam across untrusted networks—so Dolphin NAS isolates and scans every mobile upload and mobile file edit automatically.</p>
+
+    <div class="grid-3">
+      <div class="card" id="isolation">
+        <div>
+          <h3>📂 Strict <code>Mobile_Uploads/</code> Sandbox Isolation</h3>
+          <p>All photos, videos, and files synced from iOS or Android devices are routed into a dedicated <code>My Private Files/Mobile_Uploads/</code> directory inside each user's private sandbox—never mixed into shared work drives or desktop folders.</p>
+        </div>
+        <a href="security.html#sandboxes" class="btn btn-outline">Read About User Sandboxes &rarr;</a>
+      </div>
+
+      <div class="card" id="av-gate">
+        <div>
+          <h3>🦠 Host AV &amp; Polyglot Malware Gate</h3>
+          <p>Every file originating from a mobile device—<strong>and any existing desktop file edited from a mobile device</strong>—is staged and scanned before touching user storage:</p>
+          <ul>
+            <li><strong>Host Antivirus Integration:</strong> Automatically invokes <code>ClamAV</code> (<code>clamdscan</code>/<code>clamscan</code>) on Linux/macOS or <code>Windows Defender (MpCmdRun.exe)</code> on Windows.</li>
+            <li><strong>Built-In Polyglot Guard:</strong> Blocks disguised Windows PE, Linux ELF, Mach-O, shell scripts, and HTML/JS payloads hidden inside media extensions, moving threats straight into quarantine.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card" id="clients">
+        <div>
+          <h3>📲 One-Tap PWA &amp; iOS Shortcuts Sync</h3>
+          <p>No third-party cloud middleman required. Open Dolphin NAS on your iPhone or Android browser over Wi-Fi and tap <strong>📱 Sync Camera Roll</strong>, or automate nightly Wi-Fi uploads with Apple Shortcuts.</p>
+        </div>
+        <a href="pricing.html" class="btn btn-primary">Get Started With Dolphin NAS &rarr;</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div><strong>SecureCurtain</strong> • Mobile Vault &amp; AV Scan Gate</div>
+      <div><a href="index.html">Home</a> • <a href="dolphin-nas.html">Dolphin NAS</a> • <a href="security.html">Security</a> • <a href="pricing.html">Pricing</a></div>
+    </div>
+  </footer>
+</body>
+</html>

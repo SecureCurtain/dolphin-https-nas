@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
 from server import BLOCKED_NAMES, find_user_record, get_user_sandbox_dir, load_config, log_audit, safe_resolve_path
+from mobile_security import is_mobile_request, quarantine_and_reject, scan_file_for_malware
 
 router = APIRouter(prefix="/webdav")
 ph = PasswordHasher()
@@ -179,7 +180,7 @@ async def handle_webdav(request: Request, full_path: str = ""):
 
             if target.is_dir() and depth != "0":
                 for child in target.iterdir():
-                    if child.name.lower() in BLOCKED_NAMES or child.name == ".dolphin_trash":
+                    if child.name.startswith(".") or child.name.lower() in BLOCKED_NAMES or child.name == ".dolphin_trash":
                         continue
                     try:
                         cst = child.stat()
@@ -204,6 +205,11 @@ async def handle_webdav(request: Request, full_path: str = ""):
         with target.open("wb") as out:
             async for chunk in request.stream():
                 out.write(chunk)
+        if is_mobile_request(request):
+            is_clean, reason = scan_file_for_malware(target, target.name)
+            if not is_clean:
+                client_ip = request.client.host if request.client else "-"
+                quarantine_and_reject(target, getattr(request.state, "user", "webdav-mobile"), target.name, reason, client_ip)
         return Response(status_code=201)
 
     if method == "MKCOL":

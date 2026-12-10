@@ -1,6 +1,6 @@
 # Dolphin HTTPS NAS — Product & Engineering Roadmap
 
-## Completed Milestones (`v1.0.0` – `v2.4.0`)
+## Completed Milestones (`v1.0.0` – `v2.5.0`)
 
 - [x] **Phase 1 (`v1.0.0` – `v1.5.0`) — Core Dolphin File Manager & HTTPS Foundation**
   - [x] KDE Dolphin-inspired dark UI, breadcrumb navigation, dual-pane split view (`F3`), and keyboard shortcuts
@@ -32,40 +32,45 @@
   - [x] One-click **Windows (`Rclone + WinFsp` auto-free drive letter)**, **Linux (`.sh`)**, and **macOS (`.command`)** multi-NAS drive mappers
   - [x] Responsive window scaling for half-screen and narrow browser windows
 
-- [x] **Phase 8 (`v2.4.0`) — Licensing Notices, Custom NAS Discovery, Storage Pool, Multi-Mode Sync & White-Labeling**
+- [x] **Phase 8 (`v2.4.0` – `v2.4.5`) — Licensing Notices, Custom NAS Discovery, Storage Pool, Multi-Mode Sync & White-Labeling**
   - [x] **GPLv3 vs. Commercial License Notice (`$79` Gumroad Hotlink):** Displayed in Windows graphical installer (`InfoBeforeFile`), Linux `.deb`/`.pkg.tar.zst` post-install, macOS `.dmg`, and First-Time Setup / System modals
   - [x] **Custom NAS Designation & Zeroconf Broadcast (`--name` CLI & Setup Option):** Advertises `<name>.local` aliases and `_https._tcp` / `_webdavs._tcp` discovery records without renaming the host OS
+  - [x] **Universal Dual-Stack IPv4 & IPv6 Socket (`IPV6_V6ONLY=0`):** Listens simultaneously on IPv4 and IPv6 across Windows, Linux, and macOS
   - [x] **Storage Pool & Drive Availability Manager:** Toggle configured drives **Online / Offline (Maintenance Mode)** without removing user permissions, auto-detect newly attached hardware drives/volumes, migrate sandboxed user vaults across drives, and monitor live disk usage bars with **90%-full capacity warning**
   - [x] **Flexible Multi-Mode Mirroring & Sync Rules:** Support **One-Way Additive Copy**, **Exact One-Way Mirror** (syncs deletions), and **Two-Way Bi-Directional Sync** (newest file wins) with wildcard exclusion patterns (`*.tmp`, etc.) and per-job last-run status logs
   - [x] **System Maintenance & Disaster Recovery:** One-click **"Empty All Trash Bins"**, **"Prune Old File Versions"**, and **Export / Restore NAS Configuration (`.zip`)** (`data/` and `certs/`)
   - [x] **Commercial White-Label Branding:** Upload custom company logo, set custom NAS title, and customize client Drop-Box header directly in the Admin UI
 
+- [x] **Phase 9 (`v2.5.0`) — Off-Site Encrypted Sync, Secure Mobile Camera Roll Ingestion & Multi-Page Website**
+  - [x] **Clean CLI Setup Exit & Stale-Port Reclaim:** Exit immediately after `--install-service` / `--apply-firewall` / `--trust-cert` / `--install-cron` administrative commands and automatically reclaim stale port `8443` listeners on startup
+  - [x] **WebDAV Dotfile Filter & Symlink Support (`--links`):** Skip hidden dotfiles during WebDAV `PROPFIND` listings and enable `--links` in Rclone drive mappers so large project folders transfer without interruption
+  - [x] **Fast `ZIP_STORED` Archiving & `"Building .zip..."` Feedback:** Stage temporary `.zip` archives on real disk with `ENOSPC` protection, `ZIP_STORED` speed, and visual button feedback
+  - [x] **Encrypted Off-Site 3-2-1 Backup Target:** Backblaze B2 / S3 / SFTP off-site sync via Rclone (`rclone_offsite`)
+  - [x] **Isolated Mobile Vault & AV Scan Gate (`Mobile_Uploads/`):** Route mobile uploads into isolated `Mobile_Uploads/` sandbox subfolders and scan all mobile uploads and mobile file edits via host AV (`ClamAV` / `Windows Defender MpCmdRun`) plus built-in magic-byte/polyglot detection with automatic quarantine
+  - [x] **Mobile Sync Clients & Reboot Recovery:** One-tap PWA **📱 Sync Camera Roll** uploader (`/api/mobile/sync-camera`) and `@reboot` cron / Windows `ONSTART` boot recovery script
+  - [x] **Multi-Page SecureCurtain Commercial Website (`website/`):** Complete 5-page product, security, mobile AV gate, and Gumroad licensing/turnkey setup website
+
 ---
 
 ## Upcoming Commercial & Feature Phases
 
-- [ ] **Phase 8.1 (`v2.4.1`) — Advanced Quotas & Security Audit Polish**
+- [ ] **Phase 10 (`v2.6.0`) — Thick Client Desktop Agent, Watchdog & Auto-Reconnect Extension**
+  - [ ] Cross-platform desktop background agent (Windows, Linux, macOS) to transparently redirect user folders (`Desktop`, `Documents`, `Pictures`, `Downloads`) and application data profiles onto Dolphin NAS shares
+  - [ ] Built-in **Watchdog** daemon to guarantee services stay running, paired with an in-depth logger recording all service crashes, restarts, and successful/failed login attempts
+  - [ ] Lightweight browser extension that automatically detects NAS restarts and reconnects open tabs seamlessly
+
+- [ ] **Phase 11 (`v2.7.0`) — Advanced Quotas & Security Audit Polish**
   - [ ] Per-user gigabyte storage quotas for sandboxed user vaults
   - [ ] Manual TLS leaf certificate rotation button, downloadable `audit.log` report, and configurable session timeout / lockout thresholds
 
-- [ ] **Phase 9 (`v2.5.0`) — Off-Site Encrypted Sync & Secure Mobile Camera Roll Ingestion**
-    - [ ] **Clean CLI Setup Exit & Stale-Port Reclaim:** Exit immediately after `--install-service` / `--apply-firewall` / `--trust-cert` administrative commands instead of launching a duplicate Uvicorn process, and automatically reclaim stale port `8443` listeners on startup
-
-  - [ ] Optional encrypted off-site backup target (Backblaze B2 / S3 / SFTP via Rclone) for 3-2-1 disaster recovery
-  - [ ] **Isolated Mobile Vault & AV Scan Gate (`Mobile_Uploads/`):** Route all files originating from or modified by iOS/Android devices into an isolated `Mobile_Uploads/` sandbox subfolder and run automated host AV scans (`ClamAV` on Linux/macOS, `Windows Defender MpCmdRun` on Windows, plus built-in magic-byte/polyglot verification) with automatic quarantine on threat detection
-  - [ ] **Mobile Sync Clients:** One-tap PWA Camera Roll uploader + iOS Shortcuts automation & lightweight Android/iOS companion sync helper
-  - [ ] include a script to install a cron job to auto-start all services in case of reboot. Ex: power outage, locked computer...
-- [ ] Design a SecureCurtain Website that has package and payment options. This must include different pages that cover ALL aspects of each app. Each page has a highlevel description of each function with hotlinks to other pages that go more in depth about that part of the app or that part of the function.
-- [ ] **Phase 10 (`v2.6.0`) — Thick Client Desktop Agent (Folder Redirection)**
-  - [ ] Cross-platform desktop background agent (Windows, Linux, macOS) to transparently redirect user folders (`Desktop`, `Documents`, `Pictures`, `Downloads`) and application data profiles onto Dolphin NAS shares
- - [ ] Built in WATCHDOG to make sure services are running and stay running and an in depth logger that records all service crashes and restarts, with all login attempts, both successful and failed. 
- - [ ] Browser extension that auto-reconnects after the server restarts.
 ---
 
 ## Go-To-Market & $0-Capital Launch Checklist
 
 - [x] Publish `COMMERCIAL_LICENSE.txt` and `ADMIN_AND_USER_MANUAL.md` on Gumroad ($0 upfront)
 - [x] Add Commercial Licensing & Remote Setup pricing section to `README.md`
+- [x] Build multi-page SecureCurtain commercial website (`website/`) with Gumroad checkout & turnkey setup links
+- [ ] Host `website/` for free on **GitHub Pages** or **Cloudflare Pages**
 - [ ] Post local setup service ad on **KSL Classifieds** (Northern Utah — Computer / Tech Services)
 - [ ] Post local setup service ad on **Facebook Marketplace** (Box Elder & Cache Valley)
 - [ ] Publish freelance deployment gig on **Fiverr / Upwork**

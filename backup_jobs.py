@@ -1,5 +1,6 @@
 import fnmatch
 import shutil
+import subprocess
 import threading
 import time
 import uuid
@@ -12,19 +13,18 @@ from server import BLOCKED_NAMES, load_config, log_audit, require_auth, safe_res
 
 router = APIRouter(prefix="/api/backups", dependencies=[Depends(require_auth)])
 
-VALID_MODES = {"additive", "mirror", "twoway"}
-
+VALID_MODES = {"additive", "mirror", "twoway", "rclone_offsite"}
 
 class BackupJobCreate(BaseModel):
     name: str
     src_share: str
     src_path: str = ""
-    dest_share: str
+    dest_share: str = ""
     dest_path: str = ""
+    offsite_remote: str = ""  # e.g. "b2crypt:my-nas-bucket/backups" or "sftp-remote:/backups"
     interval_hours: int = 24
-    sync_mode: str = "additive"  # "additive" | "mirror" | "twoway"
-    exclude_patterns: str = ""  # comma-separated globs, e.g. "*.tmp, *.bak, node_modules"
-
+    sync_mode: str = "additive"  # "additive" | "mirror" | "twoway" | "rclone_offsite"
+    exclude_patterns: str = ""
 
 def _is_excluded(rel: Path, patterns: list[str]) -> bool:
     for part in rel.parts:
@@ -54,14 +54,13 @@ def _sync_one_way(src_root: Path, dest_root: Path, patterns: list[str]) -> int:
 
 
 def run_single_backup_job(job: dict) -> dict:
-    """Run backup/sync job in 'additive', 'mirror', or 'twoway' mode with exclusions."""
+    """Run backup/sync job in 'additive', 'mirror', 'twoway', or 'rclone_offsite' mode."""
     cfg = load_config()
     share_map = {s["id"]: s["path"] for s in cfg.get("shares", [])}
-    if job["src_share"] not in share_map or job["dest_share"] not in share_map:
-        raise ValueError("Source or destination share no longer exists")
+    if job["src_share"] not in share_map:
+        raise ValueError("Source share no longer exists")
 
     src_root = safe_resolve_path(share_map[job["src_share"]], job.get("src_path", ""))
-    dest_root = safe_resolve_path(share_map[job["dest_share"]], job.get("dest_path", ""))
     if not src_root.is_dir():
         raise ValueError("Source directory not found")
 
@@ -72,6 +71,27 @@ def run_single_backup_job(job: dict) -> dict:
     raw_excl = job.get("exclude_patterns", "")
     patterns = [p.strip() for p in raw_excl.split(",") if p.strip()]
 
+    if mode == "rclone_offsite":
+        remote_target = (job.get("offsite_remote") or "").strip()
+        if not remote_target or ":" not in remote_target:
+            raise ValueError("Invalid off-site Rclone target (expected format: remote:bucket/folder)")
+        if not shutil.which("rclone"):
+            raise ValueError("rclone is not installed on the NAS host (install rclone and configure an encrypted remote)")
+        cmd = ["rclone", "copy", str(src_root), remote_target, "--transfers", "4", "--stats-one-line"]
+        for pat in patterns:
+            cmd.extend(["--exclude", pat])
+        for blocked in (".dolphin_trash/**", ".dolphin_versions/**"):
+            cmd.extend(["--exclude", blocked])
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            err_msg = (proc.stderr or proc.stdout or "rclone error").strip().splitlines()[-1]
+            raise ValueError(f"Off-site Rclone sync failed: {err_msg}")
+        log_audit("BACKUP_RUN", "scheduler", f"Job='{job['name']}' mode=rclone_offsite target={remote_target}")
+        return {"copied": 1, "deleted": 0, "mode": mode, "ran_at": time.time(), "status": "ok"}
+
+    if job["dest_share"] not in share_map:
+        raise ValueError("Destination share no longer exists")
+    dest_root = safe_resolve_path(share_map[job["dest_share"]], job.get("dest_path", ""))
     dest_root.mkdir(parents=True, exist_ok=True)
     copied = _sync_one_way(src_root, dest_root, patterns)
     deleted = 0

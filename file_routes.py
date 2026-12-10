@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
+from mobile_security import is_mobile_request, quarantine_and_reject, scan_file_for_malware
 
 from pydantic import BaseModel
 
@@ -205,10 +206,12 @@ def snapshot_existing_file(share_root: Path, target: Path, max_versions: int = 5
 
 @router.post("/upload")
 async def upload_file(
+    request: Request,
     share: str = Form(...),
     path: str = Form(""),
     rel_dir: str = Form(""),
     file: UploadFile = File(...),
+    session: dict = Depends(require_auth),
 ):
     target_sub = f"{path}/{rel_dir}".strip("/") if rel_dir else path
     dest_dir = resolve_share_target(share, target_sub)
@@ -220,6 +223,13 @@ async def upload_file(
     with dest_file.open("wb") as out:
         while chunk := await file.read(CHUNK_SIZE):
             out.write(chunk)
+
+    if is_mobile_request(request):
+        is_clean, reason = scan_file_for_malware(dest_file, safe_name)
+        if not is_clean:
+            client_ip = request.client.host if request.client else "-"
+            quarantine_and_reject(dest_file, session.get("username", "unknown"), safe_name, reason, client_ip)
+
     return {"status": "uploaded", "name": safe_name}
 
 @router.get("/download")
@@ -238,7 +248,7 @@ def download_item(share: str = Query(...), path: str = Query(...)):
     tmp.close()
 
     try:
-        with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_STORED) as zf:
             for item in target.rglob("*"):
                 if any(
                     p.lower() in BLOCKED_NAMES or p in (".dolphin_trash", ".dolphin_versions")
@@ -311,19 +321,24 @@ def stream_media(
     return StreamingResponse(iter_range(), status_code=206, media_type=mime_type, headers=headers)
 
 
-@router.get("/content")
-def read_text_file(share: str = Query(...), path: str = Query(...)):
-    """Read UTF-8 text/code file up to 16 MB for the in-browser editor."""
-    target = resolve_share_target(share, path)
-    if not target.is_file():
-        raise HTTPException(status_code=404, detail="File not found")
-    if target.stat().st_size > 16 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="File exceeds 16 MB editor limit")
-    try:
-        text = target.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        raise HTTPException(status_code=400, detail="Binary file cannot be opened in text editor")
-    return {"name": target.name, "content": text}
+@router.post("/content")
+def write_text_file(
+    request: Request,
+    payload: SaveTextRequest,
+    session: dict = Depends(require_auth),
+):
+    """Save edited text/code back to the file safely (with mobile AV scan gate)."""
+    target = resolve_share_target(payload.share, payload.path)
+    snapshot_existing_file(resolve_share_target(payload.share, ""), target)
+    target.write_text(payload.content, encoding="utf-8")
+
+    if is_mobile_request(request):
+        is_clean, reason = scan_file_for_malware(target, target.name)
+        if not is_clean:
+            client_ip = request.client.host if request.client else "-"
+            quarantine_and_reject(target, session.get("username", "unknown"), target.name, reason, client_ip)
+
+    return {"status": "saved"}
 
 
 @router.post("/content")
@@ -470,7 +485,7 @@ def compress_item(payload: PathAction):
         zip_path = target.parent / f"{target.name}_{counter}.zip"
         counter += 1
 
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_STORED) as zf:
         if target.is_file():
             zf.write(target, arcname=target.name)
         else:
@@ -580,7 +595,7 @@ def batch_download_zip(payload: BatchPathsRequest):
     tmp.close()
 
     try:
-        with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_STORED) as zf:
             for rel in payload.paths:
                 target = resolve_share_target(payload.share, rel)
                 if not target.exists():

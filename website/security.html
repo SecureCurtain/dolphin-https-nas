@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Security Architecture &amp; 2-Tier PKI | SecureCurtain</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="nav">
+    <a href="index.html" class="brand">🛡️ Secure<span>Curtain</span></a>
+    <div class="nav-links">
+      <a href="index.html">Overview</a>
+      <a href="dolphin-nas.html">Dolphin HTTPS NAS</a>
+      <a href="security.html" class="active">Security &amp; 2-Tier PKI</a>
+      <a href="mobile-sync.html">Mobile Vault &amp; AV Gate</a>
+      <a href="pricing.html">Packages &amp; Pricing</a>
+      <a href="https://gumroad.com" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Buy Commercial License ($79)</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div class="badge badge-green">Zero HTTP • Strict Path Jails • Argon2id + TOTP 2FA</div>
+    <h1 class="section-title">Defense-in-Depth Security Architecture</h1>
+    <p class="section-sub">Every layer of Dolphin HTTPS NAS is hardened against unauthorized LAN access, path traversal, and credential theft.</p>
+
+    <div class="grid-2">
+      <div class="card" id="pki">
+        <div>
+          <h3>🔐 2-Tier Local PKI (Root CA + Leaf Certificate)</h3>
+          <p>Self-hosted servers often suffer from broken browser trust warnings. Dolphin NAS implements a true two-tier ECDSA P-256 certificate hierarchy:</p>
+          <ul>
+            <li><strong>Persistent Local Root CA (<code>rootCA.pem</code>):</strong> Generated once with a unique server fingerprint so client devices only trust your specific NAS.</li>
+            <li><strong>Dynamic SAN Leaf Certificate (<code>cert.pem</code>):</strong> Automatically includes your hostname, <code>.local</code> mDNS aliases, and active LAN IPv4/IPv6 addresses.</li>
+            <li><strong>Universal Dual-Stack Networking:</strong> Listens simultaneously on IPv4 and IPv6 (<code>IPV6_V6ONLY=0</code>) with automatic Zeroconf discovery.</li>
+          </ul>
+        </div>
+        <a href="dolphin-nas.html#ui-webdav" class="btn btn-outline">See WebDAV Drive Mounting &rarr;</a>
+      </div>
+
+      <div class="card" id="sandboxes">
+        <div>
+          <h3>🧱 Sandboxed User Vaults &amp; Canonical Path Jails</h3>
+          <p>Multi-user households and offices can share a single NAS server while keeping private files completely isolated.</p>
+          <ul>
+            <li>Each user receives an isolated <code>My Private Files</code> vault enforced at both the Web UI and WebDAV API layers.</li>
+            <li>Canonical path resolution blocks <code>../</code> traversal, symlink escapes, and sensitive host dotfiles (<code>.ssh</code>, <code>.gnupg</code>, <code>.config</code>, <code>AppData</code>).</li>
+            <li>Per-share Read-Only, Read/Write, or Private-Sandbox-Only role permissions with full audit logging.</li>
+          </ul>
+        </div>
+        <a href="mobile-sync.html#isolation" class="btn btn-outline">See Mobile Sandbox Quarantine &rarr;</a>
+      </div>
+
+      <div class="card" id="auth">
+        <div>
+          <h3>🔑 Argon2id Hashing, TOTP 2FA &amp; CSRF Protection</h3>
+          <ul>
+            <li><strong>Argon2id Password Hashing:</strong> Enforces 14+ character passwords with IP-based brute-force lockout protection.</li>
+            <li><strong>Authenticator TOTP 2FA:</strong> Native support for Google Authenticator, Aegis, and KeePassXC, plus active device session revocation.</li>
+            <li><strong>Hardened Headers:</strong> <code>__Host-</code> prefixed <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Strict</code> cookies, per-session <code>X-CSRF-Token</code> checks, and strict CSP/HSTS headers.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card" id="firewall">
+        <div>
+          <h3>🛡️ LAN-Locked Firewall &amp; Power-Outage Auto-Recovery</h3>
+          <ul>
+            <li><strong>One-Flag LAN Firewall:</strong> Automatically configures Windows Defender Firewall, Linux <code>ufw</code>/<code>firewalld</code>/<code>nftables</code>, or macOS <code>pf</code> to accept connections exclusively from your local subnet.</li>
+            <li><strong>Always-On Service &amp; Sleep Blocker:</strong> Registers background services (<code>systemd</code> linger, Windows Scheduled Task, macOS <code>LaunchAgent</code>), <code>@reboot</code> cron recovery, and OS sleep prevention.</li>
+          </ul>
+        </div>
+        <a href="pricing.html" class="btn btn-primary">Deploy on Your Hardware &rarr;</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div><strong>SecureCurtain</strong> • Security &amp; 2-Tier PKI</div>
+      <div><a href="index.html">Home</a> • <a href="dolphin-nas.html">Dolphin NAS</a> • <a href="mobile-sync.html">Mobile Sync</a> • <a href="pricing.html">Pricing</a></div>
+    </div>
+  </footer>
+</body>
+</html>

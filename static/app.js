@@ -1047,23 +1047,32 @@ $("batch-move-split-btn").addEventListener("click", () => batchTransferToSplit("
 $("batch-zip-btn").addEventListener("click", async () => {
   const paths = getActivePaths();
   if (!paths.length) return;
-  const res = await fetch("/api/files/batch/zip", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-    body: JSON.stringify({ share: currentShare, paths }),
-    credentials: "same-origin",
-  });
-  if (!res.ok) {
-    alert("Batch zip download failed");
-    return;
+  const btn = $("batch-zip-btn");
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Building .zip...";
+  try {
+    const res = await fetch("/api/files/batch/zip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ share: currentShare, paths }),
+      credentials: "same-origin",
+    });
+    if (!res.ok) {
+      alert("Batch zip download failed");
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "dolphin-selection.zip";
+    a.click();
+    URL.revokeObjectURL(url);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
   }
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "dolphin-selection.zip";
-  a.click();
-  URL.revokeObjectURL(url);
 });
 
 document.addEventListener("keydown", async (e) => {
@@ -1283,16 +1292,18 @@ async function renderBackupJobs() {
     additive: "Additive Copy",
     mirror: "Exact Mirror",
     twoway: "Two-Way Sync",
+    rclone_offsite: "Off-Site 3-2-1 (Rclone)",
   };
   jobs.forEach((j) => {
     const row = document.createElement("div");
     row.className = "share-row";
     const last = j.last_run ? new Date(j.last_run * 1000).toLocaleString() : "Never";
     const modeTag = modeLabels[j.sync_mode] || "Additive Copy";
+    const destLabel = j.sync_mode === "rclone_offsite" ? (j.offsite_remote || "Off-Site Remote") : (j.dest_share + "/" + j.dest_path);
     const statusTag = j.last_status ? " | " + j.last_status : "";
     const exclTag = j.exclude_patterns ? " | excl: " + j.exclude_patterns : "";
     const info = document.createElement("span");
-    info.textContent = j.name + " [" + modeTag + "] (" + j.src_share + "/" + j.src_path + " -> " + j.dest_share + "/" + j.dest_path + ", every " + j.interval_hours + "h, last: " + last + exclTag + statusTag + ")";
+    info.textContent = j.name + " [" + modeTag + "] (" + j.src_share + "/" + j.src_path + " -> " + destLabel + ", every " + j.interval_hours + "h, last: " + last + exclTag + statusTag + ")";
 
     const actions = document.createElement("div");
     actions.className = "toolbar-group";
@@ -1355,15 +1366,16 @@ document.getElementById("create-backup-btn").addEventListener("click", async () 
       dest_share: document.getElementById("bk-dest-share").value,
       dest_path: document.getElementById("bk-dest-path").value.trim(),
       sync_mode: document.getElementById("bk-sync-mode")?.value || "additive",
+      offsite_remote: (document.getElementById("bk-offsite-remote")?.value || "").trim(),
       exclude_patterns: (document.getElementById("bk-excludes")?.value || "").trim(),
       interval_hours: parseInt(document.getElementById("bk-hours").value, 10) || 24,
     }),
   });
   document.getElementById("bk-name").value = "";
+  document.getElementById("bk-offsite-remote").value = "";
   document.getElementById("bk-excludes").value = "";
   renderBackupJobs();
 });
-
 
 /* System Telemetry & Zero-Config .local Access */
 function formatUptime(sec) {
@@ -1561,7 +1573,7 @@ document.getElementById("download-win-mapper-btn").addEventListener("click", () 
     'powershell -NoProfile -Command "$p = Read-Host \'Enter Dolphin NAS Password\' -AsSecureString; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($p); $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto($b); rclone obscure $plain" > "%TEMP%\\dnas_pass.txt"',
     'set /p OBSCURED_PASS=<"%TEMP%\\dnas_pass.txt"',
     'del /f /q "%TEMP%\\dnas_pass.txt" >nul 2>&1',
-    'start "DolphinNAS !DRIVE_LETTER! (' + hostTag + ')" /min rclone mount :webdav: !DRIVE_LETTER! --webdav-url="' + davUrl + '" --webdav-vendor=other --webdav-user="%NAS_USER%" --webdav-pass="%OBSCURED_PASS%" --ca-cert="%TEMP%\\dolphin-nas-' + hostTag + '.pem" --network-mode --no-modtime --bind="0.0.0.0" --vfs-cache-mode=writes --volname="DolphinNAS (' + hostTag + ')"',
+    'start "DolphinNAS !DRIVE_LETTER! (' + hostTag + ')" /min rclone mount :webdav: !DRIVE_LETTER! --webdav-url="' + davUrl + '" --webdav-vendor=other --webdav-user="%NAS_USER%" --webdav-pass="%OBSCURED_PASS%" --ca-cert="%TEMP%\\dolphin-nas-' + hostTag + '.pem" --links --network-mode --no-modtime --bind="0.0.0.0" --vfs-cache-mode=writes --volname="DolphinNAS (' + hostTag + ')"',
     "echo.",
     "echo Drive !DRIVE_LETTER! is now mounted! Open File Explorer -> This PC -> Drive !DRIVE_LETTER!",
     "pause",
@@ -1684,7 +1696,11 @@ document.getElementById("backup-restore-input")?.addEventListener("change", asyn
   const fd = new FormData();
   fd.append("archive", file);
   try {
-    const res = await apiFetch("/api/admin/backup/restore-config", { method: "POST", body: fd });
+    const res = await apiFetch("/api/admin/backup/restore-config", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrfToken },
+      body: fd,
+    });
     alert(`Restored ${res.restored_files} file(s). Restart Dolphin NAS to apply restored TLS certificates.`);
     window.location.reload();
   } catch (err) {
@@ -1693,6 +1709,7 @@ document.getElementById("backup-restore-input")?.addEventListener("change", asyn
     e.target.value = "";
   }
 });
+
 
 /* Storage Pool, Auto-Drive Discovery & User Vault Migration */
 async function refreshStoragePoolUI() {
@@ -1765,7 +1782,7 @@ async function refreshStoragePoolUI() {
   } catch (_) {}
 }
 
-document.getElementById("system-btn")?.addEventListener("click", () => {
+document.getElementById("btn-system")?.addEventListener("click", () => {
   refreshStoragePoolUI();
 });
 
@@ -1826,7 +1843,12 @@ document.getElementById("brand-save-btn")?.addEventListener("click", async () =>
   if (logoFile) fd.append("logo", logoFile);
   const url = `/api/admin/branding?nas_title=${encodeURIComponent(nasTitle)}&dropbox_header=${encodeURIComponent(dropHeader)}`;
   try {
-    await apiFetch(url, { method: "POST", body: fd });
+    await apiFetch(url, {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrfToken },
+      body: fd,
+    });
+
     document.getElementById("brand-logo-input").value = "";
     alert("White-label branding updated!");
     window.location.reload();
@@ -1834,6 +1856,7 @@ document.getElementById("brand-save-btn")?.addEventListener("click", async () =>
     alert(err.message);
   }
 });
+
 
 document.getElementById("brand-clear-logo-btn")?.addEventListener("click", async () => {
   try {
@@ -1846,6 +1869,35 @@ document.getElementById("brand-clear-logo-btn")?.addEventListener("click", async
 });
 
 applyWhiteLabelBranding();
+
+document.getElementById("btn-sync-camera")?.addEventListener("click", () => {
+  document.getElementById("camera-roll-input")?.click();
+});
+
+document.getElementById("camera-roll-input")?.addEventListener("change", async (e) => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  const banner = document.getElementById("upload-banner");
+  if (banner) {
+    banner.textContent = `Scanning & syncing ${files.length} mobile photo(s)/video(s) to Mobile_Uploads...`;
+    banner.classList.remove("hidden");
+  }
+  const fd = new FormData();
+  files.forEach((f) => fd.append("files", f));
+  try {
+    const res = await apiFetch("/api/mobile/sync-camera", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrfToken, "X-Dolphin-Mobile": "1" },
+      body: fd,
+    });
+    alert(`AV Scan Passed! Synced ${res.uploaded} item(s) to ${res.folder}.`);
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    if (banner) banner.classList.add("hidden");
+    e.target.value = "";
+  }
+});
 
 initAuth();
 
