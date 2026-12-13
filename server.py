@@ -27,7 +27,6 @@ from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException,
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from mobile_security import router as mobile_router
 from tls_setup import ensure_certs, get_local_dns_names, get_local_ips, install_trusted_cert
 
 
@@ -1187,12 +1186,11 @@ if __name__ == "__main__":
     from file_routes import router as files_router
     from webdav_routes import router as webdav_router
     from backup_jobs import router as backup_router, start_backup_scheduler
+    from mobile_security import router as mobile_router
     app.include_router(files_router)
     app.include_router(webdav_router)
     app.include_router(backup_router)
-    
     app.include_router(mobile_router)
-
     start_backup_scheduler()
 
     if not args.no_browser and not args.install_service:
