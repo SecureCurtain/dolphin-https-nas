@@ -21,7 +21,10 @@ body {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 17, 19, 0.85);
+  min-height: 100dvh;
+  padding: 16px;
+  overflow-y: auto;
+  background: rgba(15, 18, 21, 0.88);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -161,6 +164,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 .toolbar {
@@ -806,5 +810,58 @@ button:disabled {
     max-width: 94vw;
     max-height: 90vh;
     overflow-y: auto;
+  }
+}
+
+/* Mobile Phone & Narrow Portrait Responsive Layout */
+@media (max-width: 768px) {
+  #app-shell {
+    height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom, 12px);
+  }
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px;
+  }
+  .toolbar-group {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .workspace {
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .places-sidebar {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    border-right: none;
+    border-bottom: 1px solid #31363b;
+    padding: 8px;
+    max-height: 145px;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  .places-sidebar ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .places-sidebar li {
+    padding: 6px 10px;
+    background: #1b1e20;
+    border-radius: 4px;
+    font-size: 0.85rem;
+  }
+  .file-pane {
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding-bottom: 24px;
+  }
+  .info-pane {
+    display: none !important;
   }
 }

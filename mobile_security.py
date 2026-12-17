@@ -107,8 +107,15 @@ async def sync_mobile_camera_roll(
     username = session["username"]
     sandbox = get_user_sandbox_dir(cfg, username)
     if not sandbox:
-        raise HTTPException(status_code=404, detail="User private sandbox not found")
-
+        shares = cfg.get("shares", [])
+        if not shares:
+            raise HTTPException(status_code=404, detail="User private sandbox not found")
+        sandbox = Path(shares[0]["path"]).expanduser().resolve() / ".dolphin_users" / username
+        sandbox.mkdir(parents=True, exist_ok=True)
+        cfg.setdefault("user_sandboxes", {})[username] = str(sandbox)
+        from server import save_config
+        save_config(cfg)
+        
     mobile_dir = sandbox / "Mobile_Uploads"
     mobile_dir.mkdir(parents=True, exist_ok=True)
 

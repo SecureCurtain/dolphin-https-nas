@@ -79,6 +79,7 @@ async function initAuth() {
 }
 
 function showAuthError(msg) {
+  $("auth-modal").classList.remove("hidden");
   const el = $("auth-error");
   el.textContent = msg;
   el.classList.remove("hidden");
