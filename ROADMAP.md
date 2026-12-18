@@ -1,6 +1,6 @@
 # Dolphin HTTPS NAS — Product & Engineering Roadmap
 
-## Completed Milestones (`v1.0.0` – `v2.5.0`)
+## Completed Milestones (`v1.0.0` – `v2.6.0`)
 
 - [x] **Phase 1 (`v1.0.0` – `v1.5.0`) — Core Dolphin File Manager & HTTPS Foundation**
   - [x] KDE Dolphin-inspired dark UI, breadcrumb navigation, dual-pane split view (`F3`), and keyboard shortcuts
@@ -41,27 +41,28 @@
   - [x] **System Maintenance & Disaster Recovery:** One-click **"Empty All Trash Bins"**, **"Prune Old File Versions"**, and **Export / Restore NAS Configuration (`.zip`)** (`data/` and `certs/`)
   - [x] **Commercial White-Label Branding:** Upload custom company logo, set custom NAS title, and customize client Drop-Box header directly in the Admin UI
 
-- [x] **Phase 9 (`v2.5.0`) — Off-Site Encrypted Sync, Secure Mobile Camera Roll Ingestion & Multi-Page Website**
+- [x] **Phase 9 (`v2.5.0` – `v2.5.2`) — Off-Site Encrypted Sync, Secure Mobile Camera Roll Ingestion & Multi-Page Website**
   - [x] **Clean CLI Setup Exit & Stale-Port Reclaim:** Exit immediately after `--install-service` / `--apply-firewall` / `--trust-cert` / `--install-cron` administrative commands and automatically reclaim stale port `8443` listeners on startup
   - [x] **WebDAV Dotfile Filter & Symlink Support (`--links`):** Skip hidden dotfiles during WebDAV `PROPFIND` listings and enable `--links` in Rclone drive mappers so large project folders transfer without interruption
   - [x] **Fast `ZIP_STORED` Archiving & `"Building .zip..."` Feedback:** Stage temporary `.zip` archives on real disk with `ENOSPC` protection, `ZIP_STORED` speed, and visual button feedback
   - [x] **Encrypted Off-Site 3-2-1 Backup Target:** Backblaze B2 / S3 / SFTP off-site sync via Rclone (`rclone_offsite`)
   - [x] **Isolated Mobile Vault & AV Scan Gate (`Mobile_Uploads/`):** Route mobile uploads into isolated `Mobile_Uploads/` sandbox subfolders and scan all mobile uploads and mobile file edits via host AV (`ClamAV` / `Windows Defender MpCmdRun`) plus built-in magic-byte/polyglot detection with automatic quarantine
-  - [x] **Mobile Sync Clients & Reboot Recovery:** One-tap PWA **📱 Sync Camera Roll** uploader (`/api/mobile/sync-camera`) and `@reboot` cron / Windows `ONSTART` boot recovery script
+  - [x] **Mobile Sync Clients, Responsive Portrait UI & Root CA Download:** One-tap PWA **📱 Sync Camera Roll** uploader (`/api/mobile/sync-camera`), `100dvh` mobile layout, 1-tap `Download Root CA Cert (.pem)` button, and `@reboot` cron / Windows `ONSTART` boot recovery script
   - [x] **Multi-Page SecureCurtain Commercial Website (`website/`):** Complete 5-page product, security, mobile AV gate, and Gumroad licensing/turnkey setup website
+
+- [x] **Phase 10 (`v2.6.0`) — Thick Client Desktop Agent, Watchdog & Auto-Reconnect Extension**
+  - [x] **Thick Client Desktop Folder-Redirection Agent (`desktop-agent/desktop_agent.py`):** Cross-platform agent (Windows, Linux, macOS) to transparently redirect user folders (`Desktop`, `Documents`, `Pictures`, `Downloads`) onto Dolphin NAS shares with `--dry-run` and `--restore` rollback
+  - [x] **Service Watchdog Daemon & Deep Security/Crash Logger (`watchdog_logger.py`):** Monitors core services, auto-heals stalled schedulers, detects unclean crashes/restarts, logs every successful and failed login attempt (`watchdog_security.jsonl`), and provides 1-click log download in the Admin UI
+  - [x] **Auto-Reconnect Browser Companion Extension (`browser-extension/`):** Manifest V3 extension for Chrome, Opera, Brave, Edge, and Firefox that detects server restarts and automatically reconnects open tabs seamlessly
+  - [x] **Admin Private Sandbox Exposure (`My Private Files`):** Exposes `My Private Files` (`Mobile_Uploads/`) in the Left Places sidebar for admin accounts as well as standard users
 
 ---
 
 ## Upcoming Commercial & Feature Phases
 
-- [ ] **Phase 10 (`v2.6.0`) — Thick Client Desktop Agent, Watchdog & Auto-Reconnect Extension**
-  - [ ] Cross-platform desktop background agent (Windows, Linux, macOS) to transparently redirect user folders (`Desktop`, `Documents`, `Pictures`, `Downloads`) and application data profiles onto Dolphin NAS shares
-  - [ ] Built-in **Watchdog** daemon to guarantee services stay running, paired with an in-depth logger recording all service crashes, restarts, and successful/failed login attempts
-  - [ ] Lightweight browser extension that automatically detects NAS restarts and reconnects open tabs seamlessly
-
 - [ ] **Phase 11 (`v2.7.0`) — Advanced Quotas & Security Audit Polish**
   - [ ] Per-user gigabyte storage quotas for sandboxed user vaults
-  - [ ] Manual TLS leaf certificate rotation button, downloadable `audit.log` report, and configurable session timeout / lockout thresholds
+  - [ ] Manual TLS leaf certificate rotation button, live Watchdog event table inside System modal, and configurable session timeout / lockout thresholds
 
 ---
 

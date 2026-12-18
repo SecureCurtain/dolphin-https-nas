@@ -1900,6 +1900,10 @@ document.getElementById("camera-roll-input")?.addEventListener("change", async (
   }
 });
 
+document.getElementById("watchdog-log-btn")?.addEventListener("click", () => {
+  window.location.href = "/api/admin/watchdog/download-log";
+});
+
 initAuth();
 
 if ("serviceWorker" in navigator) {

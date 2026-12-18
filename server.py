@@ -229,10 +229,12 @@ def auth_status(__Host_session: str | None = Cookie(default=None, alias="dolphin
     logged_in = session is not None
     shares = []
     if cfg and logged_in:
+        uname = session.get("username", "")
         if session.get("role", "admin") == "admin":
-            shares = [{"id": s["id"], "name": s["name"]} for s in cfg["shares"]]
+            if uname and get_user_sandbox_dir(cfg, uname):
+                shares.append({"id": f"home_{uname}", "name": "My Private Files"})
+            shares.extend({"id": s["id"], "name": s["name"]} for s in cfg["shares"])
         else:
-            uname = session.get("username", "")
             user = next((u for u in cfg.get("users", []) if u.get("username") == uname), None)
             perms = (user or {}).get("permissions", {})
             if user and user.get("sandbox", True):
@@ -249,7 +251,6 @@ def auth_status(__Host_session: str | None = Cookie(default=None, alias="dolphin
         "default_storage_path": str((Path.home() / "DolphinNAS").resolve()),
         "server_name": (cfg or {}).get("server_name") or os.environ.get("DOLPHIN_NAS_NAME", ""),
     }
-
 
 @app.post("/api/auth/setup")
 def auth_setup(payload: SetupRequest):
@@ -311,6 +312,8 @@ def find_user_record(cfg: dict, username: str) -> dict | None:
 
 @app.post("/api/auth/login")
 def auth_login(payload: LoginRequest, request: Request, response: Response):
+    from watchdog_logger import record_login_attempt
+
     cfg = load_config()
     if not cfg:
         raise HTTPException(status_code=400, detail="Setup not complete")
@@ -320,6 +323,7 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
     attempts = [t for t in FAILED_LOGINS.get(client_ip, []) if now - t < 900]
     if len(attempts) >= 5:
         log_audit("LOCKOUT", client_ip, "Too many failed login attempts")
+        record_login_attempt(request, payload.username.strip(), success=False, reason="IP locked out (5+ failed attempts)")
         raise HTTPException(status_code=429, detail="Too many failed logins. Try again in 15 minutes.")
 
     user_rec = find_user_record(cfg, payload.username)
@@ -332,15 +336,17 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
         attempts.append(now)
         FAILED_LOGINS[client_ip] = attempts
         log_audit("LOGIN_FAILED", client_ip, f"User={payload.username.strip()}")
+        record_login_attempt(request, payload.username.strip(), success=False, reason="Invalid password or unknown user")
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
-    if user_rec.get("totp_secret"):
+    has_2fa = bool(user_rec.get("totp_secret"))
+    if has_2fa:
         if not payload.totp_code.strip():
             raise HTTPException(status_code=401, detail="2FA_REQUIRED")
         if not verify_totp_code(user_rec["totp_secret"], payload.totp_code):
             log_audit("2FA_FAILED", client_ip, f"User={user_rec['username']}")
+            record_login_attempt(request, user_rec["username"], success=False, reason="Invalid 6-digit 2FA code", two_fa_used=True)
             raise HTTPException(status_code=401, detail="Invalid 6-digit 2FA code")
-
 
     FAILED_LOGINS.pop(client_ip, None)
     token = secrets.token_urlsafe(48)
@@ -365,6 +371,7 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
         path="/",
     )
     log_audit("LOGIN_OK", client_ip, f"User={user_rec['username']}")
+    record_login_attempt(request, user_rec["username"], success=True, reason="Authenticated", two_fa_used=has_2fa)
     return {"status": "ok", "csrf_token": csrf}
 
 
@@ -1182,16 +1189,22 @@ if __name__ == "__main__":
     if args.install_service or args.apply_firewall or args.trust_cert or args.install_cron:
         sys.exit(0)
 
-    sys.modules["server"] = sys.modules[__name__]
+        sys.modules["server"] = sys.modules[__name__]
+    import atexit
     from file_routes import router as files_router
     from webdav_routes import router as webdav_router
     from backup_jobs import router as backup_router, start_backup_scheduler
     from mobile_security import router as mobile_router
+    from watchdog_logger import router as watchdog_router, start_watchdog_daemon, mark_clean_shutdown
+
     app.include_router(files_router)
     app.include_router(webdav_router)
     app.include_router(backup_router)
     app.include_router(mobile_router)
+    app.include_router(watchdog_router)
     start_backup_scheduler()
+    print(start_watchdog_daemon())
+    atexit.register(mark_clean_shutdown)
 
     if not args.no_browser and not args.install_service:
         threading.Timer(1.5, lambda: webbrowser.open(f"https://localhost:{args.port}")).start()

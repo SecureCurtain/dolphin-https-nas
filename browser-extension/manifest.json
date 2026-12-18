@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Dolphin NAS Auto-Reconnect Companion",
+  "version": "1.0.0",
+  "description": "Automatically detects Dolphin HTTPS NAS server restarts and reconnects open tabs seamlessly.",
+  "permissions": ["tabs"],
+  "host_permissions": ["https://*:8443/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*:8443/*"],
+      "js": ["reconnect.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
