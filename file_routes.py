@@ -48,11 +48,13 @@ async def enforce_share_rbac(request: Request, session: dict = Depends(require_a
     perms = (user or {}).get("permissions", {})
     is_write = request.method in ("POST", "PUT", "DELETE") and not request.url.path.endswith("/batch/zip")
 
+    is_admin = session.get("role", "admin") == "admin"
     for sid in filter(None, [share_id, dest_share]):
         if sid.startswith("home_"):
-            if sid != f"home_{uname}" or not (user and user.get("sandbox", True)):
+            has_sandbox = bool(is_admin and get_user_sandbox_dir(cfg, uname)) or bool(user and user.get("sandbox", True))
+            if sid != f"home_{uname}" or not has_sandbox:
                 raise HTTPException(status_code=403, detail="Access denied to another user's sandbox")
-        else:
+        elif not is_admin:
             perm = perms.get(sid, "none")
             if perm == "none":
                 raise HTTPException(status_code=403, detail="No access to this share")
