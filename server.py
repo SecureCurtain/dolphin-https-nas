@@ -6,6 +6,7 @@ import platform
 import secrets
 import struct
 import sys
+sys.modules.setdefault("server", sys.modules[__name__])
 import threading
 import time
 import webbrowser
