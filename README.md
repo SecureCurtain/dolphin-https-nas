@@ -6,6 +6,16 @@
 
 Turn any Arch Linux, Debian/Ubuntu, Windows, or macOS computer into a zero-bloat, two-way personal cloud drive accessible from any modern web browser on your local network.
 
+-----
+### CLI Administration Flags
+```bash
+dolphin-nas --name office-vault      # Advertise custom <name>.local mDNS alias
+dolphin-nas --trust-cert             # Install local Root CA into OS trust store
+sudo dolphin-nas --apply-firewall    # Restrict port 8443 strictly to LAN subnets
+dolphin-nas --install-service        # Register always-on OS background service
+dolphin-nas --install-cron           # Install @reboot / boot recovery task
+```
+
 ---
 ## Commercial Licensing, White-Label & Turnkey Setup
 
@@ -40,20 +50,20 @@ Dolphin HTTPS NAS is free and open-source for personal and standard GPLv3 use. F
 
 Download the installer for your operating system from the [Releases](https://github.com) page:
 
-- **Windows 10/11:** Run `DolphinNAS-2.4.1-Windows-Setup.exe` (automatically configures LAN-only Windows Firewall rules and startup task).
+- **Windows 10/11:** Run `DolphinNAS-2.7.0-Windows-Setup.exe` (automatically configures LAN-only Windows Firewall rules and startup task).
 - **Arch Linux:**
   ```bash
-  sudo pacman -U dolphin-nas-2.4.1-1-x86_64.pkg.tar.zst
+  sudo pacman -U dolphin-nas-2.7.0-1-x86_64.pkg.tar.zst
   sudo dolphin-nas --apply-firewall
   dolphin-nas --install-service
   ```
 - **Debian / Ubuntu:**
   ```bash
-  sudo apt install ./dolphin-nas_2.4.1_amd64.deb
+  sudo apt install ./dolphin-nas_2.7.0_amd64.deb
   sudo dolphin-nas --apply-firewall
   dolphin-nas --install-service
   ```
-- **macOS:** Open `DolphinNAS-2.4.1-macOS.dmg` and drag `DolphinNAS.app` to Applications.
+- **macOS:** Open `DolphinNAS-2.7.0-macOS.dmg` and drag `DolphinNAS.app` to Applications.
 
 Open **`https://localhost:8443`** on the host (or **`https://<hostname>.local:8443`** from another device on your Wi-Fi) to create your admin account and add your storage folders.
 
@@ -98,7 +108,7 @@ python server.py
 ## 📄 License
 
 Distributed under the **GNU General Public License v3.0 (GPL-3.0)**.
-# Dolphin HTTPS NAS (`v2.4.1`)
+# Dolphin HTTPS NAS (`v2.7.0`)
 
 A lightweight, cross-platform, self-hosted **HTTPS Network Attached Storage (NAS)** server featuring a dark **KDE Dolphin Like** web interface, native **WebDAV** drive mounting, zero-config **`.local` mDNS** discovery, automated backups, file versioning, multi-user RBAC, and **TOTP Two-Factor Authentication (2FA)**—with **zero external CDNs** and **zero cloud dependencies**.
 
@@ -132,26 +142,46 @@ A lightweight, cross-platform, self-hosted **HTTPS Network Attached Storage (NAS
 - **Expiring Share Links & Upload Drop-Boxes:** Generate time-limited, PIN-protected file download links (`/s/...`) or upload-only folder drop-boxes (`/drop/...`) that persist across restarts.
 - **Live Telemetry & Security Audit Log:** Real-time CPU, RAM, uptime, active session revocation, and append-only login/share audit logs.
 
+### Encrypted Off-Site 3-2-1 Backups & Fast Archiving (`v2.5.0+`)
+- **Off-Site 3-2-1 Cloud Sync (`rclone_offsite`):** Schedule encrypted off-site backups to Backblaze B2, AWS S3, Wasabi, or SFTP via Rclone alongside local additive, exact mirror, and two-way sync jobs.
+- **Fast `ZIP_STORED` Archiving & WebDAV Symlinks (`--links`):** Stages multi-gigabyte `.zip` archives on real disk with `ENOSPC` protection, filters un-downloadable dotfiles in WebDAV `PROPFIND`, and preserves project symlinks in Rclone drive mappers.
+- **Power-Outage Boot Recovery (`--install-cron`):** Installs `@reboot` cron jobs (Linux/macOS) or startup tasks (Windows) and automatically reclaims stale port `8443` listeners on startup.
+
+### Isolated Mobile Vault & Automated AV Scan Gate (`v2.5.0+`)
+- **Quarantined `Mobile_Uploads/` Sandbox:** One-tap **📱 Sync Camera Roll** PWA uploader (`/api/mobile/sync-camera`) routes iOS and Android uploads into each user's isolated `My Private Files/Mobile_Uploads/` folder.
+- **Mandatory Host AV & Polyglot Scan Gate (`mobile_security.py`):** Automatically scans all mobile uploads and mobile file edits using host **ClamAV** (`clamdscan`/`clamscan`) or **Windows Defender** (`MpCmdRun.exe`), plus built-in executable/script magic-byte detection with automatic quarantine.
+- **Mobile Portrait Layout & 1-Tap Root CA Download:** Responsive `100dvh` mobile interface and 1-click `DolphinNAS-RootCA.pem` download for native trust on Android and iOS browsers.
+
+### Thick Client Desktop Agent, Watchdog & Browser Extension (`v2.6.0+`)
+- **Thick Client Desktop Folder-Redirection Agent (`desktop-agent/desktop_agent.py`):** Downloadable directly from the **System** modal (`/api/agent/download`) or GitHub Releases to redirect `Desktop`, `Documents`, `Pictures`, and `Downloads` onto Dolphin NAS shares with `--dry-run` and `--restore` rollback.
+- **Service Watchdog & Deep Security/Crash Logger (`watchdog_logger.py`):** Continuously monitors core services, auto-restarts stalled schedulers, detects unclean crashes/restarts, and records structured service and login events (`watchdog_security.jsonl`) with a live filterable feed and 1-click download in **System**.
+- **Auto-Reconnect Browser Extension (`browser-extension/`):** Manifest V3 companion extension for Chrome, Opera, Brave, Edge, and Firefox that detects server restarts and automatically reconnects open tabs.
+
+### Storage Quotas, Leaf Cert Rotation & Security Policy (`v2.7.0`)
+- **Per-User Gigabyte Storage Quotas:** Set max GB storage limits per user sandbox inside **Users & 2FA**, enforced (`HTTP 507`) across web uploads, mobile camera sync, and WebDAV.
+- **Manual TLS Leaf Certificate Rotation:** Regenerate `cert.pem` and `key.pem` on demand with updated LAN IPs or hostnames while keeping `rootCA.pem` trusted across existing client devices.
+- **Configurable Session & Lockout Policy:** Customize idle session timeout, max failed login attempts, and lockout duration directly from the **System** modal.
+
 ---
 
 ## Quick Installation
 
 Download the installer for your operating system from the [Releases](https://github.com) page:
 
-- **Windows 10/11:** Run `DolphinNAS-2.4.1-Windows-Setup.exe` (automatically configures LAN-only Windows Firewall rules and startup task).
+- **Windows 10/11:** Run `DolphinNAS-2.7.0-Windows-Setup.exe` (automatically configures LAN-only Windows Firewall rules and startup task).
 - **Arch Linux:**
   ```bash
-  sudo pacman -U dolphin-nas-2.4.1-1-x86_64.pkg.tar.zst
+  sudo pacman -U dolphin-nas-2.7.0-1-x86_64.pkg.tar.zst
   sudo dolphin-nas --apply-firewall
   dolphin-nas --install-service
   ```
 - **Debian / Ubuntu:**
   ```bash
-  sudo apt install ./dolphin-nas_2.4.1_amd64.deb
+  sudo apt install ./dolphin-nas_2.7.0_amd64.deb
   sudo dolphin-nas --apply-firewall
   dolphin-nas --install-service
   ```
-- **macOS:** Open `DolphinNAS-2.4.1-macOS.dmg` and drag `DolphinNAS.app` to Applications.
+- **macOS:** Open `DolphinNAS-2.7.0-macOS.dmg` and drag `DolphinNAS.app` to Applications.
 
 Open **`https://localhost:8443`** on the host (or **`https://<hostname>.local:8443`** / direct LAN IPv4 or IPv6 address from any device on your Wi-Fi) to create your admin account and add your storage folders.
 
