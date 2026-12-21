@@ -1,5 +1,7 @@
 # 🐬 Dolphin HTTPS NAS
 
+> 🌐 **Official Website & Commercial Licensing:** [https://pages.dev](https://pages.dev) • [Commercial & White-Label License ($79)](https://gumroad.com) • [Latest Releases](https://github.com)
+
 **A hardened, cross-platform, self-hosted web NAS with a native KDE Dolphin Breeze Dark interface—running 100% over encrypted HTTPS.**
 
 Turn any Arch Linux, Debian/Ubuntu, Windows, or macOS computer into a zero-bloat, two-way personal cloud drive accessible from any modern web browser on your local network.

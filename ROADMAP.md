@@ -69,7 +69,7 @@
 - [x] Publish `COMMERCIAL_LICENSE.txt` and `ADMIN_AND_USER_MANUAL.md` on Gumroad ($0 upfront)
 - [x] Add Commercial Licensing & Remote Setup pricing section to `README.md`
 - [x] Build multi-page SecureCurtain commercial website (`website/`) with Gumroad checkout & turnkey setup links
-- [ ] Host `website/` for free on **GitHub Pages** or **Cloudflare Pages**
+- [X] Host `website/` for free on **GitHub Pages** or **Cloudflare Pages**
 - [ ] Post local setup service ad on **KSL Classifieds** (Northern Utah — Computer / Tech Services)
 - [ ] Post local setup service ad on **Facebook Marketplace** (Box Elder & Cache Valley)
 - [ ] Publish freelance deployment gig on **Fiverr / Upwork**
