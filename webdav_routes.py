@@ -10,7 +10,7 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
-from server import BLOCKED_NAMES, find_user_record, get_user_sandbox_dir, load_config, log_audit, safe_resolve_path
+from server import BLOCKED_NAMES, check_user_quota_available, find_user_record, get_user_sandbox_dir, load_config, log_audit, safe_resolve_path
 from mobile_security import is_mobile_request, quarantine_and_reject, scan_file_for_malware
 
 router = APIRouter(prefix="/webdav")
@@ -199,6 +199,9 @@ async def handle_webdav(request: Request, full_path: str = ""):
         if not target.is_file():
             raise HTTPException(status_code=404, detail="File not found")
         return FileResponse(path=target, filename=target.name)
+
+    if method == "PUT" and share_id.startswith("home_"):
+        check_user_quota_available(load_config() or {}, share_id[len("home_"):], int(request.headers.get("content-length") or 0))
 
     if method == "PUT":
         target.parent.mkdir(parents=True, exist_ok=True)

@@ -1904,6 +1904,143 @@ document.getElementById("watchdog-log-btn")?.addEventListener("click", () => {
   window.location.href = "/api/admin/watchdog/download-log";
 });
 
+document.getElementById("download-desktop-agent-btn")?.addEventListener("click", () => {
+  window.location.href = "/api/agent/download";
+});
+
+async function renderUserQuotas() {
+  const box = document.getElementById("user-quotas-list");
+  if (!box) return;
+  try {
+    const data = await apiFetch("/api/admin/quotas");
+    const quotas = data.quotas || [];
+    box.innerHTML = "";
+    if (!quotas.length) {
+      box.innerHTML = "<p class='muted'>No secondary users created yet.</p>";
+      return;
+    }
+    quotas.forEach((q) => {
+      const row = document.createElement("div");
+      row.className = "share-row";
+      const label = document.createElement("span");
+      label.textContent = `${q.username} (${q.used_gb} GB used / ${q.quota_gb > 0 ? q.quota_gb + " GB" : "Unlimited"})`;
+
+      const controls = document.createElement("div");
+      controls.className = "toolbar-group";
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.min = "0";
+      inp.step = "0.5";
+      inp.value = String(q.quota_gb || 0);
+      inp.style.width = "90px";
+      inp.title = "Max GB (0 = unlimited)";
+
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "btn-primary";
+      saveBtn.textContent = "Save Quota";
+      saveBtn.onclick = async () => {
+        await apiFetch("/api/admin/quotas", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+          body: JSON.stringify({ username: q.username, quota_gb: parseFloat(inp.value) || 0 }),
+        });
+        renderUserQuotas();
+      };
+      controls.append(inp, saveBtn);
+      row.append(label, controls);
+      box.appendChild(row);
+    });
+  } catch (_) {}
+}
+
+document.getElementById("btn-users")?.addEventListener("click", () => {
+  renderUserQuotas();
+});
+
+document.getElementById("rotate-leaf-cert-btn")?.addEventListener("click", async () => {
+  if (!confirm("Regenerate leaf TLS certificate with current LAN IPs & hostname? (Your Root CA stays unchanged.)")) return;
+  try {
+    const res = await apiFetch("/api/admin/certs/rotate-leaf", {
+      method: "POST",
+      headers: { "X-CSRF-Token": csrfToken },
+    });
+    alert(res.message || "Leaf TLS certificate rotated!");
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+async function refreshSecurityPolicyAndWatchdog() {
+  try {
+    const pol = await apiFetch("/api/admin/security-policy");
+    const ttlEl = document.getElementById("sec-ttl-input");
+    const failsEl = document.getElementById("sec-max-fails-input");
+    const lockEl = document.getElementById("sec-lockout-min-input");
+    if (ttlEl) ttlEl.value = String(pol.session_ttl_minutes || 60);
+    if (failsEl) failsEl.value = String(pol.max_failed_logins || 5);
+    if (lockEl) lockEl.value = String(pol.lockout_minutes || 15);
+  } catch (_) {}
+
+  const box = document.getElementById("watchdog-events-box");
+  const sumBar = document.getElementById("watchdog-summary-bar");
+  if (!box) return;
+  const cat = (document.getElementById("watchdog-filter-select")?.value || "").trim();
+  try {
+    const data = await apiFetch(`/api/admin/watchdog/status?category=${encodeURIComponent(cat)}&limit=80`);
+    const s = data.summary || {};
+    if (sumBar) {
+      sumBar.textContent = `PID ${data.pid} | Recent Failed Logins: ${s.recent_login_failures || 0} | Crash/Service Recoveries: ${s.recent_crash_recoveries || 0}`;
+    }
+    const events = data.events || [];
+    box.innerHTML = "";
+    if (!events.length) {
+      box.innerHTML = "<p class='muted'>No watchdog events recorded yet.</p>";
+      return;
+    }
+    events.forEach((ev) => {
+      const row = document.createElement("div");
+      row.style.cssText = "padding: 5px 4px; border-bottom: 1px solid #2b3036; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;";
+      const isAlert = ev.status === "alert" || ev.status === "critical" || ev.status === "warning";
+      const badgeColor = isAlert ? "#e74c3c" : "#2ecc71";
+      row.innerHTML = `<span style="color:${badgeColor};font-weight:600;">[${ev.event}]</span> <span>user: <b>${ev.username}</b> | ip: ${ev.client_ip} | ${ev.detail || ""}</span> <span class="muted">${ev.timestamp}</span>`;
+      box.appendChild(row);
+    });
+  } catch (_) {}
+}
+
+document.getElementById("save-sec-policy-btn")?.addEventListener("click", async () => {
+  const ttl = parseInt(document.getElementById("sec-ttl-input")?.value || "60", 10) || 60;
+  const maxFails = parseInt(document.getElementById("sec-max-fails-input")?.value || "5", 10) || 5;
+  const lockMin = parseInt(document.getElementById("sec-lockout-min-input")?.value || "15", 10) || 15;
+  try {
+    await apiFetch("/api/admin/security-policy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({
+        session_ttl_minutes: ttl,
+        max_failed_logins: maxFails,
+        lockout_minutes: lockMin,
+      }),
+    });
+    alert("Security policy saved!");
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+document.getElementById("refresh-watchdog-btn")?.addEventListener("click", () => {
+  refreshSecurityPolicyAndWatchdog();
+});
+
+document.getElementById("watchdog-filter-select")?.addEventListener("change", () => {
+  refreshSecurityPolicyAndWatchdog();
+});
+
+document.getElementById("btn-system")?.addEventListener("click", () => {
+  refreshSecurityPolicyAndWatchdog();
+});
+
 initAuth();
 
 if ("serviceWorker" in navigator) {

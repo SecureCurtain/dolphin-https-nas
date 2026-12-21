@@ -188,10 +188,18 @@ def require_auth(
     if not __Host_session or __Host_session not in SESSIONS:
         raise HTTPException(status_code=401, detail="Not authenticated")
     session = SESSIONS[__Host_session]
-    if time.time() - session["last_seen"] > SESSION_TTL:
+    cfg_ttl = load_config() or {}
+    ttl_sec = max(5, int(cfg_ttl.get("session_ttl_minutes", 60) or 60)) * 60
+    if time.time() - session["last_seen"] > ttl_sec:
         del SESSIONS[__Host_session]
         raise HTTPException(status_code=401, detail="Session expired")
     session["last_seen"] = time.time()
+
+    if request and request.method not in ("GET", "HEAD"):
+        if not x_csrf_token or not secrets.compare_digest(x_csrf_token, session["csrf"]):
+            raise HTTPException(status_code=403, detail="Invalid CSRF token")
+    return session
+
 
     if request and request.method not in ("GET", "HEAD"):
         if not x_csrf_token or not secrets.compare_digest(x_csrf_token, session["csrf"]):
@@ -222,6 +230,35 @@ def get_user_sandbox_dir(cfg: dict, username: str) -> Path | None:
         return None
     sandbox.mkdir(parents=True, exist_ok=True)
     return sandbox
+def get_dir_size_bytes(folder: Path) -> int:
+    total = 0
+    if not folder.exists():
+        return 0
+    for item in folder.rglob("*"):
+        if item.is_file():
+            try:
+                total += item.stat().st_size
+            except OSError:
+                continue
+    return total
+
+def check_user_quota_available(cfg: dict, username: str, incoming_bytes: int = 0) -> None:
+    """Raise HTTP 507 Insufficient Storage if the user's private sandbox exceeds their configured quota_gb."""
+    user = next((u for u in cfg.get("users", []) if u.get("username") == username), None)
+    quota_gb = float((user or {}).get("quota_gb", 0) or 0)
+    if quota_gb <= 0:
+        return
+    sandbox = get_user_sandbox_dir(cfg, username)
+    if not sandbox:
+        return
+    used_bytes = get_dir_size_bytes(sandbox)
+    limit_bytes = int(quota_gb * (1024 ** 3))
+    if used_bytes + max(0, incoming_bytes) > limit_bytes:
+        used_gb = round(used_bytes / (1024 ** 3), 2)
+        raise HTTPException(
+            status_code=507,
+            detail=f"Storage quota exceeded ({used_gb} GB used of {quota_gb:g} GB limit)",
+        )
 
 @app.get("/api/auth/status")
 def auth_status(__Host_session: str | None = Cookie(default=None, alias="dolphin_session")):
@@ -321,11 +358,13 @@ def auth_login(payload: LoginRequest, request: Request, response: Response):
 
     client_ip = request.client.host if request.client else "unknown"
     now = time.time()
-    attempts = [t for t in FAILED_LOGINS.get(client_ip, []) if now - t < 900]
-    if len(attempts) >= 5:
+    max_attempts = max(3, int(cfg.get("max_failed_logins", 5) or 5))
+    lockout_sec = max(1, int(cfg.get("lockout_minutes", 15) or 15)) * 60
+    attempts = [t for t in FAILED_LOGINS.get(client_ip, []) if now - t < lockout_sec]
+    if len(attempts) >= max_attempts:
         log_audit("LOCKOUT", client_ip, "Too many failed login attempts")
-        record_login_attempt(request, payload.username.strip(), success=False, reason="IP locked out (5+ failed attempts)")
-        raise HTTPException(status_code=429, detail="Too many failed logins. Try again in 15 minutes.")
+        record_login_attempt(request, payload.username.strip(), success=False, reason=f"IP locked out ({max_attempts}+ failed attempts)")
+        raise HTTPException(status_code=429, detail=f"Too many failed logins. Try again in {lockout_sec // 60} minutes.")
 
     user_rec = find_user_record(cfg, payload.username)
     try:
@@ -1147,6 +1186,96 @@ async def update_branding(
     client_ip = request.client.host if request.client else "-"
     log_audit("BRANDING_UPDATED", client_ip, f"Title='{branding['nas_title']}'")
     return {"status": "ok"}
+
+@app.get("/api/agent/download")
+def download_desktop_agent(session: dict = Depends(require_auth)):
+    base_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    agent_path = base_dir / "desktop-agent" / "desktop_agent.py"
+    if not agent_path.is_file():
+        raise HTTPException(status_code=404, detail="Desktop agent script not found")
+    return FileResponse(path=agent_path, filename="dolphin-desktop-agent.py", media_type="text/x-python")
+
+class UserQuotaUpdate(BaseModel):
+    username: str
+    quota_gb: float = 0.0
+
+@app.get("/api/admin/quotas")
+def get_user_quotas(session: dict = Depends(require_admin)):
+    cfg = load_config() or {}
+    results = []
+    for u in cfg.get("users", []):
+        uname = u.get("username", "")
+        sandbox = get_user_sandbox_dir(cfg, uname)
+        used_bytes = get_dir_size_bytes(sandbox) if sandbox else 0
+        results.append({
+            "username": uname,
+            "quota_gb": float(u.get("quota_gb", 0) or 0),
+            "used_gb": round(used_bytes / (1024 ** 3), 2),
+        })
+    return {"quotas": results}
+
+@app.post("/api/admin/quotas")
+def set_user_quota(payload: UserQuotaUpdate, request: Request, session: dict = Depends(require_admin)):
+    cfg = load_config()
+    if not cfg:
+        raise HTTPException(status_code=400, detail="Setup not complete")
+    target_user = next((u for u in cfg.get("users", []) if u.get("username") == payload.username.strip()), None)
+    if not target_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    target_user["quota_gb"] = max(0.0, round(float(payload.quota_gb), 2))
+    save_config(cfg)
+    client_ip = request.client.host if request.client else "-"
+    log_audit("QUOTA_UPDATED", client_ip, f"user={target_user['username']} quota_gb={target_user['quota_gb']}")
+    return {"status": "ok", "username": target_user["username"], "quota_gb": target_user["quota_gb"]}
+
+@app.post("/api/admin/certs/rotate-leaf")
+def rotate_leaf_certificate(request: Request, session: dict = Depends(require_admin)):
+    """Regenerate leaf TLS cert.pem/key.pem using current LAN IPs & hostname while keeping rootCA.pem intact."""
+    cfg = load_config() or {}
+    nas_label = cfg.get("server_name") or os.environ.get("DOLPHIN_NAS_NAME", "")
+    cert_dir = DATA_ROOT / "certs"
+    (cert_dir / "cert.pem").unlink(missing_ok=True)
+    (cert_dir / "key.pem").unlink(missing_ok=True)
+    ensure_certs(str(cert_dir), custom_name=nas_label)
+    client_ip = request.client.host if request.client else "-"
+    log_audit("LEAF_CERT_ROTATED", client_ip, f"user={session.get('username', 'admin')} name={nas_label or 'default'}")
+    return {"status": "ok", "message": "Leaf TLS certificate rotated (Root CA unchanged). Restart Dolphin NAS to load the new leaf cert."}
+
+class SecurityPolicyUpdate(BaseModel):
+    session_ttl_minutes: int = 60
+    max_failed_logins: int = 5
+    lockout_minutes: int = 15
+
+@app.get("/api/admin/security-policy")
+def get_security_policy(session: dict = Depends(require_admin)):
+    cfg = load_config() or {}
+    return {
+        "session_ttl_minutes": int(cfg.get("session_ttl_minutes", 60) or 60),
+        "max_failed_logins": int(cfg.get("max_failed_logins", 5) or 5),
+        "lockout_minutes": int(cfg.get("lockout_minutes", 15) or 15),
+    }
+
+@app.post("/api/admin/security-policy")
+def update_security_policy(payload: SecurityPolicyUpdate, request: Request, session: dict = Depends(require_admin)):
+    cfg = load_config()
+    if not cfg:
+        raise HTTPException(status_code=400, detail="Setup not complete")
+    cfg["session_ttl_minutes"] = max(5, min(10080, int(payload.session_ttl_minutes)))
+    cfg["max_failed_logins"] = max(3, min(50, int(payload.max_failed_logins)))
+    cfg["lockout_minutes"] = max(1, min(1440, int(payload.lockout_minutes)))
+    save_config(cfg)
+    client_ip = request.client.host if request.client else "-"
+    log_audit(
+        "SECURITY_POLICY_UPDATED",
+        client_ip,
+        f"ttl={cfg['session_ttl_minutes']}m max_fails={cfg['max_failed_logins']} lockout={cfg['lockout_minutes']}m",
+    )
+    return {
+        "status": "ok",
+        "session_ttl_minutes": cfg["session_ttl_minutes"],
+        "max_failed_logins": cfg["max_failed_logins"],
+        "lockout_minutes": cfg["lockout_minutes"],
+    }
 
 if __name__ == "__main__":
     import argparse

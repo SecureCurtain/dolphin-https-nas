@@ -1,6 +1,6 @@
 # Dolphin HTTPS NAS — Product & Engineering Roadmap
 
-## Completed Milestones (`v1.0.0` – `v2.6.0`)
+## Completed Milestones (`v1.0.0` – `v2.7.0`)
 
 - [x] **Phase 1 (`v1.0.0` – `v1.5.0`) — Core Dolphin File Manager & HTTPS Foundation**
   - [x] KDE Dolphin-inspired dark UI, breadcrumb navigation, dual-pane split view (`F3`), and keyboard shortcuts
@@ -50,19 +50,17 @@
   - [x] **Mobile Sync Clients, Responsive Portrait UI & Root CA Download:** One-tap PWA **📱 Sync Camera Roll** uploader (`/api/mobile/sync-camera`), `100dvh` mobile layout, 1-tap `Download Root CA Cert (.pem)` button, and `@reboot` cron / Windows `ONSTART` boot recovery script
   - [x] **Multi-Page SecureCurtain Commercial Website (`website/`):** Complete 5-page product, security, mobile AV gate, and Gumroad licensing/turnkey setup website
 
-- [x] **Phase 10 (`v2.6.0`) — Thick Client Desktop Agent, Watchdog & Auto-Reconnect Extension**
+- [x] **Phase 10 (`v2.6.0` – `v2.6.2`) — Thick Client Desktop Agent, Watchdog & Auto-Reconnect Extension**
   - [x] **Thick Client Desktop Folder-Redirection Agent (`desktop-agent/desktop_agent.py`):** Cross-platform agent (Windows, Linux, macOS) to transparently redirect user folders (`Desktop`, `Documents`, `Pictures`, `Downloads`) onto Dolphin NAS shares with `--dry-run` and `--restore` rollback
   - [x] **Service Watchdog Daemon & Deep Security/Crash Logger (`watchdog_logger.py`):** Monitors core services, auto-heals stalled schedulers, detects unclean crashes/restarts, logs every successful and failed login attempt (`watchdog_security.jsonl`), and provides 1-click log download in the Admin UI
   - [x] **Auto-Reconnect Browser Companion Extension (`browser-extension/`):** Manifest V3 extension for Chrome, Opera, Brave, Edge, and Firefox that detects server restarts and automatically reconnects open tabs seamlessly
   - [x] **Admin Private Sandbox Exposure (`My Private Files`):** Exposes `My Private Files` (`Mobile_Uploads/`) in the Left Places sidebar for admin accounts as well as standard users
 
----
-
-## Upcoming Commercial & Feature Phases
-
-- [ ] **Phase 11 (`v2.7.0`) — Advanced Quotas & Security Audit Polish**
-  - [ ] Per-user gigabyte storage quotas for sandboxed user vaults
-  - [ ] Manual TLS leaf certificate rotation button, live Watchdog event table inside System modal, and configurable session timeout / lockout thresholds
+- [x] **Phase 11 (`v2.7.0`) — Advanced Quotas, 1-Click Agent Download & Security Audit Polish**
+  - [x] **1-Click Desktop Agent Download (`/api/agent/download`):** Download `dolphin-desktop-agent.py` directly from the **System** modal and GitHub Releases
+  - [x] **Per-User Gigabyte Storage Quotas (`/api/admin/quotas`):** Configure max GB limits per user private sandbox inside **Users & 2FA** and enforce HTTP `507` quota limits across web uploads, mobile camera sync, and WebDAV
+  - [x] **Manual TLS Leaf Certificate Rotation (`/api/admin/certs/rotate-leaf`):** Regenerate `cert.pem`/`key.pem` on demand with updated LAN IPs/hostnames while keeping `rootCA.pem` trusted
+  - [x] **Live Watchdog Event Viewer & Configurable Security Policy (`/api/admin/security-policy`):** Live filterable service/crash/login feed inside **System** plus adjustable idle session timeout, max failed login attempts, and lockout duration
 
 ---
 

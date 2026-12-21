@@ -16,7 +16,7 @@ from mobile_security import is_mobile_request, quarantine_and_reject, scan_file_
 
 from pydantic import BaseModel
 
-from server import BLOCKED_NAMES, get_user_sandbox_dir, DATA_ROOT, load_config, log_audit, require_auth, safe_resolve_path
+from server import BLOCKED_NAMES, check_user_quota_available, get_user_sandbox_dir, DATA_ROOT, load_config, log_audit, require_auth, safe_resolve_path
 
 async def enforce_share_rbac(request: Request, session: dict = Depends(require_auth)) -> None:
     if session.get("role", "admin") == "admin":
@@ -222,6 +222,8 @@ async def upload_file(
     safe_name = Path(file.filename or "upload.bin").name
     dest_file = resolve_share_target(share, f"{target_sub}/{safe_name}".strip("/"))
     snapshot_existing_file(resolve_share_target(share, ""), dest_file)
+    if share.startswith("home_"):
+        check_user_quota_available(load_config() or {}, session.get("username", ""), file.size or 0)
     with dest_file.open("wb") as out:
         while chunk := await file.read(CHUNK_SIZE):
             out.write(chunk)

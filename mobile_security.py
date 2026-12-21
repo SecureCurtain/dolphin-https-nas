@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 
-from server import BLOCKED_NAMES, DATA_ROOT, get_user_sandbox_dir, load_config, log_audit, require_auth
+from server import BLOCKED_NAMES, DATA_ROOT, check_user_quota_available, get_user_sandbox_dir, load_config, log_audit, require_auth
 
 router = APIRouter(prefix="/api/mobile", dependencies=[Depends(require_auth)])
 
@@ -124,6 +124,8 @@ async def sync_mobile_camera_roll(
 
     client_ip = request.client.host if request.client else "-"
     saved = []
+    
+    check_user_quota_available(cfg, username, 0)
 
     for up in files:
         if not up.filename:

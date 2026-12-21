@@ -199,6 +199,7 @@
       <button type="button" id="download-win-mapper-btn" class="btn-primary">Download Windows Network Drive Mapper (.bat)</button>
       <button type="button" id="download-linux-mapper-btn">Linux Drive Mapper (.sh)</button>
       <button type="button" id="download-mac-mapper-btn">macOS Drive Mapper (.command)</button>
+      <button type="button" id="download-desktop-agent-btn" class="btn-secondary">Download Desktop Folder-Redirection Agent (.py)</button>
     </div>
     <div id="license-notice-box" style="margin-top: 10px; padding: 10px; border-radius: 6px; background: rgba(61, 174, 233, 0.1); border: 1px solid rgba(61, 174, 233, 0.35); font-size: 12px; line-height: 1.45;">
       <strong>Licensing Notice:</strong> Free for personal &amp; open-source use under <strong>GNU GPLv3</strong>. Business, proprietary, or white-label deployments require a Commercial License ($79 one-time):<br>
@@ -240,8 +241,37 @@
       <button type="button" id="backup-export-btn" class="btn-primary">Export Config &amp; Certs (.zip)</button>
       <button type="button" id="backup-restore-btn" class="btn-secondary">Restore Config (.zip)</button>
       <button type="button" id="watchdog-log-btn" class="btn-secondary">Download Watchdog &amp; Login Log</button>
+      <button type="button" id="rotate-leaf-cert-btn" class="btn-secondary">Rotate Leaf TLS Cert</button>
       <input type="file" id="backup-restore-input" accept=".zip" class="hidden">
     </div>
+    <hr>
+    <h4>Session &amp; Lockout Security Policy</h4>
+    <div class="add-share-grid" style="margin-bottom: 10px;">
+      <label>Idle Session Timeout (minutes):
+        <input type="number" id="sec-ttl-input" value="60" min="5" max="10080">
+      </label>
+      <label>Max Failed Logins Before Lockout:
+        <input type="number" id="sec-max-fails-input" value="5" min="3" max="50">
+      </label>
+      <label>Lockout Duration (minutes):
+        <input type="number" id="sec-lockout-min-input" value="15" min="1" max="1440">
+      </label>
+      <button type="button" id="save-sec-policy-btn" class="btn-primary">Save Security Policy</button>
+    </div>
+
+    <hr>
+    <h4>Live Service Watchdog &amp; Login Activity</h4>
+    <div class="toolbar-group" style="margin-bottom: 8px; flex-wrap: wrap;">
+      <select id="watchdog-filter-select" class="full-select" style="width: auto;">
+        <option value="">All Events (Service, Crashes &amp; Logins)</option>
+        <option value="auth">Login Attempts Only</option>
+        <option value="service">Service Starts &amp; Crashes Only</option>
+        <option value="watchdog">Watchdog Auto-Recoveries Only</option>
+      </select>
+      <button type="button" id="refresh-watchdog-btn" class="btn-secondary">Refresh Feed</button>
+    </div>
+    <div id="watchdog-summary-bar" class="muted" style="font-size: 0.85rem; margin-bottom: 8px;"></div>
+    <div id="watchdog-events-box" style="max-height: 210px; overflow-y: auto; border: 1px solid #31363b; border-radius: 6px; padding: 8px; background: #1b1e20; font-size: 0.82rem;"></div>
 
     <hr>
     <h3>Active Logged-In Devices</h3>
@@ -270,6 +300,11 @@
           <button type="button" id="enable-2fa-btn" class="btn-primary">Verify &amp; Enable</button>
         </div>
       </div>
+    <hr>
+    <h3>User Private Sandbox Quotas (GB)</h3>
+    <p class="muted" style="font-size: 0.85rem; margin-bottom: 8px;">Set a maximum GB limit for any user's private sandbox (<code>0</code> = unlimited).</p>
+    <div id="user-quotas-list"></div>
+
               <h4>Change My Password</h4>
         <input type="password" id="cur-pass-input" placeholder="Current password">
         <input type="password" id="new-pass-input" placeholder="New password (min 14 chars)">
