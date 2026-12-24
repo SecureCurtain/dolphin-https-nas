@@ -23,8 +23,9 @@ Dolphin HTTPS NAS is free and open-source for personal and standard GPLv3 use. F
 
 - **Commercial & White-Label License ($79 one-time):** Modify branding/logos, deploy internally across unlimited company machines, or bundle Dolphin NAS into commercial hardware/software offerings without open-sourcing your proprietary customizations.
   - 👉 **[Purchase Commercial License Online] https://curtainbug.gumroad.com/l/mebmvx  **
-- **Remote Business Setup & Drive Mapping ($150 flat fee):** Complete remote installation on your existing Windows, Linux, or macOS computer—including mapped `Z:\` network drives on office PCs, private employee sandboxes, TOTP 2FA, and automated backup schedules (zero monthly cloud fees).
-- **Turnkey Pre-Configured Mini PC Vault ($659+):** Plug-and-play office NAS appliance pre-loaded with Dolphin HTTPS NAS, backup drive, and printed quick-start guide.
+- **Remote Business Setup & Drive Mapping ($199 flat fee):** Complete remote installation on your existing Windows, Linux, or macOS computer—including mapped `Z:\` network drives on office PCs, private employee sandboxes, TOTP 2FA, and automated backup schedules (zero monthly cloud fees).
+- **$299 On-Site Northern Utah Setup (covers Tremonton, Garland, Brigham City, and Logan) Add +$50 for Weber County.** 
+- **Turnkey Pre-Configured Mini PC Vault ($859+):** Plug-and-play office NAS appliance pre-loaded with Dolphin HTTPS NAS, backup drive, and printed quick-start guide.
 
 📩 **Sales, Invoices & Custom Quotes:** Email **`securecurtainos.bugs@gmail.com`**
 
