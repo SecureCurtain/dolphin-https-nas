@@ -30,6 +30,26 @@ Dolphin HTTPS NAS is free and open-source for personal and standard GPLv3 use. F
 📩 **Sales, Invoices & Custom Quotes:** Email **`securecurtainos.bugs@gmail.com`**
 
 ---
+## 📸 Screenshots
+
+### KDE Dolphin Breeze Dark File Manager & Private Mobile Vault
+![Dolphin HTTPS NAS File Manager](Screenshots/Home.png)
+
+![My Private Files & Isolated Mobile Uploads Vault](Screenshots/MyPrivateFiles.png)
+
+### Storage Pool, Automated Backups & Multi-User RBAC / Quotas
+![Storage Pool & Drive Availability Manager](Screenshots/StorageShares.png)
+
+![Scheduled Mirror, Two-Way & Off-Site 3-2-1 Backups](Screenshots/Backups.png)
+
+![Users, TOTP 2FA & Per-User Gigabyte Quotas](Screenshots/Users.png)
+
+### System Telemetry, Watchdog Logger & 2FA Login
+![Host Telemetry, Drive Mappers & Security Policy](Screenshots/HostTelemetry1.png)
+
+![Live Service Watchdog & Login Activity Feed](Screenshots/HostTelemetry2.png)
+
+![HTTPS-Only Login & Authenticator 2FA](Screenshots/Login.png)
 
 ## ✨ Key Features
 
