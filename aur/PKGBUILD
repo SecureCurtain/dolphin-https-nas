@@ -1,0 +1,24 @@
+# Maintainer: SecureCurtain <securecurtainos.bugs@gmail.com>
+pkgname=dolphin-nas-bin
+pkgver=2.7.0
+pkgrel=1
+pkgdesc="Hardened, cross-platform self-hosted HTTPS NAS with a KDE Dolphin Breeze Dark UI, WebDAV, 2FA, and Mobile AV Scan Gate"
+arch=('x86_64')
+url="https://github.com/SecureCurtain/dolphin-https-nas"
+license=('GPL-3.0-or-later')
+depends=('avahi' 'nss-mdns' 'rclone' 'fuse3' 'openssl')
+optdepends=(
+  'clamav: automated antivirus scanning for mobile uploads'
+  'ufw: automatic LAN-only firewall configuration via --apply-firewall'
+  'firewalld: automatic LAN-only firewall configuration via --apply-firewall'
+)
+provides=('dolphin-nas')
+conflicts=('dolphin-nas')
+source=("dolphin-nas-${pkgver}-1-x86_64.pkg.tar.zst::https://github.com/SecureCurtain/dolphin-https-nas/releases/download/v${pkgver}/dolphin-nas-${pkgver}-1-x86_64.pkg.tar.zst")
+noextract=("dolphin-nas-${pkgver}-1-x86_64.pkg.tar.zst")
+sha256sums=('SKIP')
+
+package() {
+  bsdtar -xf "${srcdir}/dolphin-nas-${pkgver}-1-x86_64.pkg.tar.zst" -C "${pkgdir}"
+  rm -f "${pkgdir}/.BUILDINFO" "${pkgdir}/.MTREE" "${pkgdir}/.PKGINFO"
+}
